@@ -8,11 +8,12 @@ import accounts from './accounts'
 import auth from './auth'
 import dashboard from './dashboard'
 import licenses from './licenses'
+import mail from './mail'
 import profile from './profile'
 import settings from './settings'
 import tasks from './tasks'
 import users from './users'
 
-export const modules = [dashboard, accounts, tasks, users, licenses, settings, profile, auth] as const
+export const modules = [dashboard, accounts, mail, tasks, users, licenses, settings, profile, auth] as const
 
 export type RegisteredModule = (typeof modules)[number]

@@ -22,7 +22,12 @@ export type ModuleCommand = {
  *  - other code may only import a module's public `index.ts` (`@/modules/tasks`), never its internals
  *  - core/ and shared/ never import modules/ or app/
  */
-export type PublicRoute = { path: `/${string}`; page: LazyExoticComponent<ComponentType> }
+export type PublicRoute = {
+  path: `/${string}`
+  page: LazyExoticComponent<ComponentType>
+  /** also reachable while signed in (links from e-mails, guest share links) */
+  alwaysPublic?: boolean
+}
 
 export interface AppModule<Id extends string = string, Messages extends object = object> {
   /** unique, also the i18n namespace: t(`${id}.title`) is the page/nav title */

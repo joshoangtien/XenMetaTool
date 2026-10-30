@@ -86,6 +86,10 @@ const zh: CoreMessages = {
       system_role: '系统角色不能删除或重命名',
       admin_immutable: '管理员角色不可修改',
       role_exists: '角色名称已存在',
+      mail_provider: '临时邮箱服务暂无响应，请稍后再试',
+      mailbox_limit: '已达到套餐的邮箱数量上限 — 请删除部分或升级',
+      bad_local_part: '只能使用字母、数字和 . _ -',
+      bad_domain: '域名无效',
       bad_plan: '密钥只能升级到付费套餐',
     },
     status: {

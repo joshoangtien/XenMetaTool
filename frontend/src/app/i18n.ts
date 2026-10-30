@@ -4,6 +4,7 @@ import type { AccountsMessages } from '@/modules/accounts'
 import type { AuthMessages } from '@/modules/auth'
 import type { DashboardMessages } from '@/modules/dashboard'
 import type { LicensesMessages } from '@/modules/licenses'
+import type { MailMessages } from '@/modules/mail'
 import type { ProfileMessages } from '@/modules/profile'
 import type { SettingsMessages } from '@/modules/settings'
 import type { TasksMessages } from '@/modules/tasks'
@@ -16,6 +17,7 @@ type ModuleMessages = {
   auth: AuthMessages
   dashboard: DashboardMessages
   licenses: LicensesMessages
+  mail: MailMessages
   profile: ProfileMessages
   settings: SettingsMessages
   tasks: TasksMessages

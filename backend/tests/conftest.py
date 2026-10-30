@@ -10,6 +10,7 @@ os.environ.update(
     XENMETA_API_TOKEN="",
     XENMETA_SECRET_KEY="",
     XENMETA_MAIL_BACKEND="memory",
+    XENMETA_MAIL_POLLER="false",
     XENMETA_ALLOWED_HOSTS="testserver,127.0.0.1,localhost",
 )
 
