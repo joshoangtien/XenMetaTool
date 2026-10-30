@@ -1,0 +1,15 @@
+{
+  "name": "xenmetatool",
+  "private": true,
+  "version": "0.1.0",
+  "scripts": {
+    "dev": "tauri dev",
+    "build": "tauri build",
+    "web": "pnpm --dir frontend dev",
+    "backend": "uv run --project backend uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 18600 --reload",
+    "tauri": "tauri"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.9.0"
+  }
+}

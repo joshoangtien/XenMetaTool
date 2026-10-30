@@ -1,0 +1,20 @@
+node_modules/
+dist/
+src-tauri/target/
+src-tauri/gen/
+backend/.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+*.tsbuildinfo
+
+# local data: the SQLite DB holds account passwords
+backend/data/
+*.db
+*.db-*
+
+.env
+.env.*
+
+# local Claude Code config
+.claude/
