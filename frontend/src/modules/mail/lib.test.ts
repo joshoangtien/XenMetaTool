@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { elapsed, emailDocument, filterCounts, filterMessages } from './lib'
+import { elapsed, emailDocument, filterCounts, filterMessages, parseSender } from './lib'
 import type { MailMessage } from './types'
 
 const msg = (p: Partial<MailMessage>): MailMessage => ({
@@ -21,6 +21,12 @@ describe('mail lib', () => {
     const start = new Date('2026-01-01T00:00:00Z').toISOString()
     expect(elapsed(start, Date.parse('2026-01-01T08:40:47Z'))).toBe('520:47')
     expect(elapsed(start, Date.parse('2025-12-31T00:00:00Z'))).toBe('0:00')
+  })
+
+  it('splits the sender into name and address', () => {
+    expect(parseSender('"Acme Inc" <no-reply@acme.io>')).toEqual({ name: 'Acme Inc', email: 'no-reply@acme.io' })
+    expect(parseSender('<no-reply@acme.io>')).toEqual({ name: 'no-reply@acme.io', email: 'no-reply@acme.io' })
+    expect(parseSender('no-reply@acme.io')).toEqual({ name: 'no-reply@acme.io', email: '' })
   })
 
   it('filters and counts', () => {

@@ -111,6 +111,7 @@ export default function MailPage() {
         message={open}
         load={loadMessage}
         queryKey={['mail', 'message', current?.id]}
+        to={current?.address}
         onClose={() => setOpen(null)}
         onToggleStar={(m) => {
           star.mutate(m)
