@@ -1,20 +1,26 @@
 node_modules/
 dist/
+coverage/
 src-tauri/target/
 src-tauri/gen/
 backend/.venv/
 __pycache__/
 *.pyc
 .pytest_cache/
+.ruff_cache/
 *.tsbuildinfo
 
-# local data: the SQLite DB holds account passwords
+# local data: the DB holds encrypted account passwords, secret.key decrypts them
 backend/data/
 *.db
 *.db-*
+secret.key
 
+# env files hold secrets — only the documented templates are committed
 .env
 .env.*
+!.env.example
+!.env.*.example
 
 # local Claude Code config
 .claude/

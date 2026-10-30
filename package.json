@@ -7,9 +7,16 @@
     "build": "tauri build",
     "web": "pnpm --dir frontend dev",
     "backend": "uv run --project backend uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 18600 --reload",
+    "setup": "pnpm install && pnpm --dir frontend install && uv sync --project backend",
+    "check": "pnpm check:backend && pnpm check:frontend",
+    "check:backend": "uv run --project backend ruff check backend && uv run --project backend ruff format --check backend && uv run --project backend pytest backend -q",
+    "check:frontend": "pnpm --dir frontend check",
+    "check:tauri": "cd src-tauri && cargo fmt --check && cargo clippy -- -D warnings",
+    "seed": "uv run --project backend python backend/scripts/seed_demo.py",
     "tauri": "tauri"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2.9.0"
-  }
+  },
+  "packageManager": "pnpm@10.28.0"
 }
