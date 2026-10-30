@@ -1,2 +1,2 @@
-export { api, apiFetch, ApiError, errorMessage, onUnauthorized, type RequestOptions } from './client'
-export { getToken, initAuth, onTokenChange, setToken } from './auth'
+export { api, apiFetch, ApiError, errorMessage, type RequestOptions } from './client'
+export { getAccessToken, initAuth, onTokenChange, refreshTransport, setAccessToken, setRefreshHandler } from './auth'

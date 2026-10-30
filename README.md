@@ -21,11 +21,13 @@ Có 3 môi trường, chọn bằng `XENMETA_ENV`:
 | Dùng cho | máy dev, app desktop khi dev | `pytest` | server, bản desktop release |
 | Database | SQLite (mặc định) hoặc Postgres | SQLite tạm | Postgres (server) / SQLite (desktop) |
 | Realtime & cache | trong process, hoặc Redis | trong process | Redis (bắt buộc khi chạy nhiều instance) |
-| API token | tuỳ chọn (để trống = tắt, có cảnh báo) | tắt | **bắt buộc**, ≥ 32 ký tự |
+| Đăng nhập | email + mật khẩu; tài khoản đầu tiên là admin | như local | email + mật khẩu; admin qua `XENMETA_BOOTSTRAP_ADMIN_EMAIL` hoặc CLI |
+| Email (quên mật khẩu) | in ra log backend (`console`) | lưu trong bộ nhớ | **bắt buộc** `smtp` hoặc `disabled` |
+| Service token (`XENMETA_API_TOKEN`) | tuỳ chọn | tắt | tuỳ chọn; nếu đặt thì ≥ 32 ký tự |
 | Secret key (mã hoá mật khẩu) | tự sinh vào `data/secret.key` | tự sinh | **bắt buộc** (desktop: tự sinh trong thư mục app-data) |
 | `/docs` (OpenAPI) | bật | bật | tắt |
 
-Backend **không chịu khởi động** ở `production` nếu thiếu secret, CORS/hosts có `*`, hoặc log ở mức `DEBUG` (`backend/app/core/config.py`).
+Backend **không chịu khởi động** ở `production` nếu thiếu secret key, mail đang là `console`, CORS/hosts có `*`, hoặc log ở mức `DEBUG` (`backend/app/core/config.py`).
 
 ### Các file cấu hình
 
@@ -68,6 +70,8 @@ pnpm web          # http://localhost:5173 (gọi /api qua proxy của Vite)
 
 Tạo dữ liệu mẫu: `pnpm seed`, xem thêm tuỳ chọn trong `backend/scripts/seed_demo.py`.
 
+Lần đầu mở app: đăng ký một tài khoản, tài khoản đầu tiên tự động là **admin**. Ở local, email (liên kết đặt lại mật khẩu, xác minh) được in ra log của backend thay vì gửi thật.
+
 ### B. Chỉ dùng Docker cho hạ tầng (Postgres + Redis), app chạy native
 
 ```bash
@@ -100,27 +104,67 @@ docker compose up --build --scale backend=3            # nhiều instance, realt
 **Server (web):** build image từ `backend/Dockerfile` và `frontend/Dockerfile` (hoặc dùng `docker-compose.yml`), đặt biến theo `backend/.env.production.example`:
 
 ```bash
-uv run --project backend python -m app.core.security token    # XENMETA_API_TOKEN
 uv run --project backend python -m app.core.security keygen   # XENMETA_SECRET_KEY: SAO LƯU KEY NÀY
 ```
 
 - Chạy `alembic upgrade head` một lần cho mỗi lần deploy (`XENMETA_DB_AUTO_MIGRATE=false` trên các replica).
 - Khi chạy nhiều replica: bắt buộc `XENMETA_REDIS_URL`, và đặt `XENMETA_TASK_RECOVER_ON_STARTUP=false`.
 - Đặt HTTPS phía trước nginx, rồi bật dòng `Strict-Transport-Security` trong `frontend/nginx.conf`.
-- Người dùng web nhập API token một lần cho mỗi phiên. Token chỉ lưu trong `sessionStorage` và mất khi đóng tab.
+- Tạo admin đầu tiên bằng `XENMETA_BOOTSTRAP_ADMIN_EMAIL` (người đăng ký bằng email đó sẽ là admin) hoặc bằng CLI (xem mục 4).
+- Cấu hình SMTP để có quên mật khẩu và xác minh email. Nên bật `XENMETA_REQUIRE_EMAIL_VERIFICATION=true`.
 
-**Desktop:** `pnpm build`. Ở chế độ release, shell chạy file `xenmeta-backend(.exe)` đặt cạnh app với `XENMETA_ENV=production`. DB và secret key nằm trong thư mục app-data của hệ điều hành. Đóng gói backend bằng PyInstaller (entry `python -m app.main`) và khai báo nó là `externalBin` sidecar của Tauri.
+**Desktop:** `pnpm build`. Ở chế độ release, shell chạy file `xenmeta-backend(.exe)` đặt cạnh app với `XENMETA_ENV=production`. DB và secret key nằm trong thư mục app-data của hệ điều hành. Người đầu tiên đăng ký sẽ là admin. Desktop không có SMTP: quên mật khẩu thì admin đặt lại trong màn hình Người dùng, hoặc dùng CLI. Đóng gói backend bằng PyInstaller (entry `python -m app.main`) và khai báo nó là `externalBin` sidecar của Tauri.
 
 ---
 
-## 4. Bảo mật: những gì đã có
+## 4. Người dùng, phân quyền và key nâng cấp
+
+**Đăng nhập.** Email + mật khẩu (argon2id, tối thiểu 10 ký tự). Access token sống 15 phút và chỉ giữ trong bộ nhớ. Refresh token xoay vòng mỗi lần dùng; trên web nó nằm trong cookie `httpOnly; SameSite=Strict; Path=/api/auth`. Nếu một refresh token cũ bị dùng lại, hệ thống coi là bị đánh cắp và thu hồi cả phiên. Đổi hoặc reset mật khẩu, hay bị vô hiệu hoá, đều đăng xuất các phiên khác ngay lập tức (qua realtime). Có giới hạn số lần thử cho đăng nhập (khoá 15 phút sau 5 lần sai), đăng ký, quên mật khẩu và kích hoạt key. Thông báo lỗi chung, không tiết lộ email nào đã đăng ký.
+
+**Phân quyền (RBAC).**
+- **Permission** do từng module khai báo trong code (`Module.permissions`, dạng `<module>.<action>`).
+- **Role** lưu trong DB và sửa được từ màn hình Người dùng & phân quyền. Role hệ thống: `admin` (`*`, không sửa được), `user`, `viewer`.
+- Backend kiểm tra bằng `Depends(require_permission("accounts.delete"))`. Frontend dùng `useCan()` / `<Can>` và trường `permission` của module để ẩn menu và nút.
+- **Chống leo thang quyền:** không ai cấp được quyền mà chính mình không có, và luôn còn ít nhất một admin đang hoạt động.
+- Event realtime được lọc theo quyền (`Module.event_permissions`) và theo user nhận.
+
+**Gói và key nâng cấp.**
+- Gói định nghĩa trong `backend/app/core/plans.py`: `free`, `pro`, `business`, mỗi gói có features và limits.
+- Admin tạo key ở màn hình Key nâng cấp (dạng `XENM-XXXXX-XXXXX-XXXXX-XXXXX`, 100 bit ngẫu nhiên). Key chỉ hiển thị một lần; DB chỉ lưu SHA-256.
+- Mỗi key có số lượt dùng, thời hạn gói (hoặc vĩnh viễn), hạn kích hoạt, và có thể thu hồi.
+- Người dùng kích hoạt key ở "Tài khoản của tôi". Cùng gói thì cộng dồn thời hạn, không cho hạ cấp. Hết hạn thì tự về `free`.
+- Code kiểm tra gói bằng `require_feature("accounts.bulk")` hoặc `principal.limit("bulk_actions")`. Hiện giới hạn xoá hàng loạt (free: 50) dùng cơ chế này.
+
+**CLI quản trị** (không cần UI hay email):
+
+```bash
+uv run --project backend python -m app.cli create-admin --email you@example.com
+```
+
+```bash
+uv run --project backend python -m app.cli reset-password --email you@example.com
+```
+
+```bash
+uv run --project backend python -m app.cli set-roles --email bob@example.com --roles admin
+```
+
+```bash
+uv run --project backend python -m app.cli generate-keys --plan pro --days 30 --count 5
+```
+
+---
+
+## 5. Bảo mật: những gì đã có
 
 | Rủi ro | Biện pháp |
 |---|---|
 | Lộ mật khẩu tài khoản trong DB | Mã hoá Fernet khi lưu (`EncryptedStr`). Danh sách tài khoản không bao giờ trả mật khẩu; xem mật khẩu phải gọi riêng và có ghi audit log |
-| Process/trang web khác gọi API localhost | Bearer token (so sánh constant-time). Desktop: token ngẫu nhiên mỗi lần mở app |
+| Truy cập trái phép | Mọi route (trừ health và các route đăng nhập) cần session; quyền kiểm tra từng endpoint; token chỉ lưu dạng hash |
+| Đánh cắp phiên | Access token ngắn hạn chỉ trong bộ nhớ, refresh token httpOnly xoay vòng và phát hiện bị dùng lại, thu hồi tức thì |
+| Dò mật khẩu / dò email | argon2id, rate limit + khoá tài khoản tạm thời, thông báo lỗi chung, thời gian phản hồi như nhau |
 | DNS rebinding tới `127.0.0.1` | Allow-list header `Host` (`XENMETA_ALLOWED_HOSTS`) |
-| CSRF | Không dùng cookie (`credentials: 'omit'`), chỉ dùng bearer token |
+| CSRF | API dùng bearer token. Cookie refresh có `SameSite=Strict`, chỉ gửi tới `/api/auth`, và còn bắt buộc header `X-XM-Client` |
 | XSS | CSP chặt (Tauri và nginx); ESLint cấm `dangerouslySetInnerHTML`, `innerHTML`, `eval`; `openExternal` chỉ mở `http(s)` |
 | Cấu hình production không an toàn | Kiểm tra lúc khởi động (`_production_guards`) |
 | Rò rỉ dữ liệu qua cache/proxy | `Cache-Control: no-store` cho `/api`, cùng các header bảo mật (`nosniff`, `X-Frame-Options`, …) |
@@ -130,7 +174,7 @@ uv run --project backend python -m app.core.security keygen   # XENMETA_SECRET_K
 
 ---
 
-## 5. Kiểm thử và chất lượng code
+## 6. Kiểm thử và chất lượng code
 
 ```bash
 pnpm check            # backend + frontend: lint, typecheck, test
@@ -147,13 +191,20 @@ CI (`.github/workflows/ci.yml`) chạy tất cả các bước trên, kiểm tra
 
 ---
 
-## 6. API
+## 7. API
 
-Mọi route `/api/*` cần `Authorization: Bearer <token>` khi token được cấu hình, trừ `/api/health`.
+Mọi route `/api/*` cần `Authorization: Bearer <access token>` (hoặc service token), trừ `/api/health` và các route đăng nhập công khai.
 
 | Method | Path | |
 |---|---|---|
 | GET | `/api/health` | trạng thái và version (public) |
+| POST | `/api/auth/register`, `/login`, `/refresh`, `/logout` | đăng ký, đăng nhập, xoay vòng token, đăng xuất (public) |
+| POST | `/api/auth/password/forgot`, `/password/reset`, `/email/verify` | quên mật khẩu, đặt lại, xác minh email (public) |
+| GET/PATCH | `/api/auth/me` | hồ sơ, roles, permissions, gói |
+| GET/DELETE | `/api/auth/sessions` | phiên đăng nhập của tôi, thu hồi |
+| … | `/api/users`, `/api/roles`, `/api/permissions` | quản trị người dùng và vai trò |
+| POST | `/api/licenses/redeem` | kích hoạt key nâng cấp |
+| GET/POST | `/api/licenses`, `/api/licenses/{id}/revoke` | tạo, xem, thu hồi key (admin) |
 | GET | `/api/system/info` | version, env, các module đang bật |
 | GET | `/api/events?topics=task.,accounts.` | **luồng realtime SSE** dùng chung cho toàn UI |
 | GET/PUT | `/api/settings` | cài đặt runtime (chỉ nhận key đã đăng ký) |

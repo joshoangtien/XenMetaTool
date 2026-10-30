@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useTranslation } from 'react-i18next'
 import { AppWindowMac, CreditCard, LogOut, RefreshCw, Search, Trash2, UsersRound, X } from 'lucide-react'
+import { useCan } from '@/core/auth'
 import { openExternal } from '@/core/platform'
 import { cn } from '@/shared/lib/utils'
 import { dateTime, relativeTime } from '@/shared/lib/format'
@@ -33,6 +34,9 @@ export default function AccountsPage() {
   const [page, setPage] = useState(0)
   const [pageSize, setPageSize] = useState(50)
   const now = useNow()
+  const can = useCan()
+  const canWrite = can('accounts.write')
+  const canDelete = can('accounts.delete')
   const list = useAccounts(tab)
   const { data: counts = {} } = useAccountCounts()
   const { sync, logout, remove, copyPassword } = useAccountActions()
@@ -135,7 +139,7 @@ export default function AccountsPage() {
 
         {/* bulk action bar */}
         <AnimatePresence initial={false}>
-          {selected.size > 0 && (
+          {canDelete && selected.size > 0 && (
             <motion.div
               initial={{ height: 0, opacity: 0 }}
               animate={{ height: 'auto', opacity: 1 }}
@@ -169,9 +173,11 @@ export default function AccountsPage() {
           <Table>
             <TableHeader className="bg-muted/40">
               <TableRow className="hover:bg-transparent">
-                <TableHead className="w-10 pl-4">
-                  <Checkbox checked={allChecked ? true : someChecked ? 'indeterminate' : false} onCheckedChange={toggleAll} aria-label={t('accounts.selectAll')} />
-                </TableHead>
+                {canDelete && (
+                  <TableHead className="w-10 pl-4">
+                    <Checkbox checked={allChecked ? true : someChecked ? 'indeterminate' : false} onCheckedChange={toggleAll} aria-label={t('accounts.selectAll')} />
+                  </TableHead>
+                )}
                 <TableHead>{t('accounts.colAccount')}</TableHead>
                 <TableHead>{t('accounts.colPassword')}</TableHead>
                 <TableHead>{t('accounts.colType')}</TableHead>
@@ -199,14 +205,16 @@ export default function AccountsPage() {
                       data-state={isSel ? 'selected' : undefined}
                       className="border-b transition-colors hover:bg-muted/40 data-[state=selected]:bg-primary/5"
                     >
-                      <TableCell className="pl-4">
-                        <Checkbox checked={isSel} onCheckedChange={() => toggle(a.id)} aria-label={a.email} />
-                      </TableCell>
+                      {canDelete && (
+                        <TableCell className="pl-4">
+                          <Checkbox checked={isSel} onCheckedChange={() => toggle(a.id)} aria-label={a.email} />
+                        </TableCell>
+                      )}
                       <TableCell className="max-w-56">
                         <AccountCell account={a} showPlatform={showPlatform} />
                       </TableCell>
                       <TableCell>
-                        <PasswordCell account={a} onCopy={copyPassword} />
+                        <PasswordCell account={a} onCopy={can('accounts.reveal_password') ? copyPassword : undefined} />
                       </TableCell>
                       <TableCell>
                         <PlanBadge plan={a.plan} />
@@ -232,12 +240,16 @@ export default function AccountsPage() {
                       </TableCell>
                       <TableCell className="cell-sticky-end pr-4">
                         <div className="flex justify-end gap-0.5">
-                          <ActionButton label={t('accounts.sync')} onClick={() => doSync(a.id)}>
-                            <RefreshCw className={cn(syncing.has(a.id) && 'animate-spin')} />
-                          </ActionButton>
-                          <ActionButton label={t('accounts.logout')} onClick={() => logout.mutate(a.id)}>
-                            <LogOut />
-                          </ActionButton>
+                          {canWrite && (
+                            <>
+                              <ActionButton label={t('accounts.sync')} onClick={() => doSync(a.id)}>
+                                <RefreshCw className={cn(syncing.has(a.id) && 'animate-spin')} />
+                              </ActionButton>
+                              <ActionButton label={t('accounts.logout')} onClick={() => logout.mutate(a.id)}>
+                                <LogOut />
+                              </ActionButton>
+                            </>
+                          )}
                           {a.lifecycle === 'paid' ? (
                             // empty slot keeps the icons lined up with the rows that still show it
                             <span aria-hidden className="size-8 shrink-0" />
@@ -249,9 +261,11 @@ export default function AccountsPage() {
                           <ActionButton label={t('accounts.openBrowser')} onClick={() => openExternal(p.url)}>
                             <AppWindowMac />
                           </ActionButton>
-                          <ActionButton danger label={t('accounts.delete')} onClick={() => setConfirm([a.id])}>
-                            <Trash2 />
-                          </ActionButton>
+                          {canDelete && (
+                            <ActionButton danger label={t('accounts.delete')} onClick={() => setConfirm([a.id])}>
+                              <Trash2 />
+                            </ActionButton>
+                          )}
                         </div>
                       </TableCell>
                     </motion.tr>

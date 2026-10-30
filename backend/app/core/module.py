@@ -7,6 +7,8 @@ A module is a package under `app/modules/<name>/` whose `__init__.py` exposes `m
         router=router,                  # mounted under /api, auth applied automatically
         jobs={"accounts.sync": job},    # background jobs runnable through the task runner
         settings={"accounts.x": "1"},   # UI-editable settings with defaults
+        permissions={"accounts.read": "View accounts"},  # checked with require_permission()
+        event_permissions={"accounts.": "accounts.read"},  # who receives which realtime topics
         on_startup=..., on_shutdown=...,
     )
 
@@ -35,5 +37,9 @@ class Module:
     jobs: dict[str, "JobSpec"] = field(default_factory=dict)
     # runtime settings editable from the UI, with defaults: {"concurrency": "2"}
     settings: dict[str, str] = field(default_factory=dict)
+    # permission code → description; see app/core/permissions.py
+    permissions: dict[str, str] = field(default_factory=dict)
+    # realtime topic prefix → permission needed to receive it
+    event_permissions: dict[str, str] = field(default_factory=dict)
     on_startup: Hook | None = None
     on_shutdown: Hook | None = None

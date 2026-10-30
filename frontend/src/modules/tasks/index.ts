@@ -10,6 +10,7 @@ export default defineModule({
   id: 'tasks',
   path: '/tasks',
   page: lazy(() => import('./page')),
+  permission: 'tasks.read',
   nav: { group: 'workspace', icon: ListTodo, order: 30 },
   i18n,
   backend: 'tasks',
@@ -18,7 +19,7 @@ export default defineModule({
     const { t } = useTranslation()
     const navigate = useNavigate()
     const create = useCreateTask()
-    return [{ id: 'tasks.new', label: t('tasks.newTask'), icon: Plus, run: () => create.mutateAsync().then(() => navigate('/tasks')) }]
+    return [{ id: 'tasks.new', permission: 'tasks.run', label: t('tasks.newTask'), icon: Plus, run: () => create.mutateAsync().then(() => navigate('/tasks')) }]
   },
 })
 

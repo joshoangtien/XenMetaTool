@@ -8,6 +8,7 @@ export default defineModule({
   id: 'accounts',
   path: '/accounts',
   page: lazy(() => import('./page')),
+  permission: 'accounts.read',
   nav: { group: 'workspace', icon: UsersRound, order: 20 },
   i18n,
   backend: 'accounts',

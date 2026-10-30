@@ -5,15 +5,15 @@ import { ChevronRight, Search } from 'lucide-react'
 import { modules } from '@/modules'
 import { Button } from '@/shared/components/ui/button'
 import { Kbd } from '@/shared/components/ui/kbd'
-import { Avatar, AvatarFallback } from '@/shared/components/ui/avatar'
 import { Separator } from '@/shared/components/ui/separator'
 import { LanguageSwitcher } from '@/shared/components/language-switcher'
 import { ThemeSwitcher } from '@/shared/components/theme-switcher'
 import { BackendStatus } from './backend-status'
 import { NotificationsMenu } from './notifications-menu'
+import { UserMenu } from './user-menu'
 
 const findModule = (path: string) =>
-  modules.find((m) => (m.path === '/' ? path === '/' : path.startsWith(m.path))) ?? modules[0]
+  modules.find((m) => m.path && (m.path === '/' ? path === '/' : path.startsWith(m.path))) ?? modules[0]
 
 export function Header({ onSearch }: { onSearch: () => void }) {
   const { t } = useTranslation()
@@ -59,9 +59,7 @@ export function Header({ onSearch }: { onSearch: () => void }) {
         <ThemeSwitcher className="hidden lg:inline-flex" />
         <LanguageSwitcher />
         <NotificationsMenu />
-        <Avatar className="ml-1 size-8 ring-2 ring-border">
-          <AvatarFallback className="bg-linear-to-br from-primary/20 to-fuchsia-500/20 text-xs font-semibold">XM</AvatarFallback>
-        </Avatar>
+        <UserMenu />
       </div>
     </header>
   )

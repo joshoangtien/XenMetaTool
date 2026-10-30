@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
-import { errorMessage } from '@/core/api'
+import { describeError } from '@/core/i18n/errors'
 import { useFallbackInterval, useRealtimeEvent } from '@/core/realtime'
 import { tasksApi, taskKeys } from './api'
 import { mergeLines, upsertTask } from './lib'
@@ -27,7 +27,7 @@ export function useCreateTask() {
       qc.setQueryData<Task[]>(taskKeys.list(), (list) => upsertTask(list, task))
       toast.success(t('tasks.created'), { description: task.id })
     },
-    onError: (e) => toast.error(t('common.error'), { description: errorMessage(e) }),
+    onError: (e) => toast.error(t('common.error'), { description: describeError(e) }),
   })
 }
 
@@ -36,7 +36,7 @@ export function useStopTask() {
   return useMutation({
     mutationFn: tasksApi.stop,
     onSuccess: (_, id) => toast(t('tasks.stopped'), { description: id }),
-    onError: (e) => toast.error(t('common.error'), { description: errorMessage(e) }),
+    onError: (e) => toast.error(t('common.error'), { description: describeError(e) }),
   })
 }
 

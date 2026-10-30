@@ -3,7 +3,6 @@ import { useLocation } from 'react-router'
 import { AnimatePresence, motion } from 'motion/react'
 import { stagger } from '@/shared/components'
 import { useMediaQuery } from '@/shared/hooks/use-media-query'
-import { AuthDialog } from './layout/auth-dialog'
 import { CommandMenu } from './layout/command-menu'
 import { Header } from './layout/header'
 import { Sidebar } from './layout/sidebar'
@@ -60,7 +59,6 @@ export default function App() {
         </main>
       </div>
       <CommandMenu open={commandOpen} onOpenChange={setCommandOpen} />
-      <AuthDialog />
       <RealtimeBridge />
     </div>
   )

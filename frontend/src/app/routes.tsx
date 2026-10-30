@@ -22,9 +22,11 @@ function ModuleError({ reset }: { reset: () => void }) {
   )
 }
 
-/** One route per module; each is lazy-loaded and isolated by its own error boundary. */
+/** One route per module the user may open; each is lazy-loaded and isolated by its own error boundary. */
 export function AppRoutes({ location }: { location: Location }) {
   const enabled = useEnabledModules()
+  // e.g. no tasks.read → no dashboard; land on the first screen they can open
+  const home = enabled.find((m) => m.path === '/')?.path ?? enabled[0]?.path ?? '/profile'
   return (
     <Routes location={location}>
       {enabled.map(({ id, path, page: Page }) => (
@@ -40,7 +42,7 @@ export function AppRoutes({ location }: { location: Location }) {
           }
         />
       ))}
-      <Route path="*" element={<Navigate to="/" replace />} />
+      <Route path="*" element={<Navigate to={home} replace />} />
     </Routes>
   )
 }

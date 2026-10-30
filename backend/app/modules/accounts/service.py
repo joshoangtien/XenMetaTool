@@ -45,9 +45,9 @@ def create(s: Session, body: AccountIn) -> Account:
     return a
 
 
-def reveal_password(a: Account) -> str | None:
-    # audit trail: never log the secret itself
-    log.info("password revealed for account %s", a.id)
+def reveal_password(a: Account, by: str) -> str | None:
+    # audit trail: who saw which secret — never the secret itself
+    log.info("password of account %s revealed to user %s", a.id, by)
     return a.password
 
 

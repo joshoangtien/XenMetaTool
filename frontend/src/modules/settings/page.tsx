@@ -4,7 +4,9 @@ import { motion } from 'motion/react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { Check, Palette, Save, SlidersHorizontal, WifiOff } from 'lucide-react'
-import { api, errorMessage } from '@/core/api'
+import { api } from '@/core/api'
+import { useCan } from '@/core/auth'
+import { describeError } from '@/core/i18n/errors'
 import { languages } from '@/core/i18n'
 import { useRealtimeEvent } from '@/core/realtime'
 import { Button } from '@/shared/components/ui/button'
@@ -49,7 +51,10 @@ function SectionTitle({ icon: Icon, title, hint }: { icon: typeof Palette; title
 export default function SettingsPage() {
   const { t, i18n } = useTranslation()
   const qc = useQueryClient()
-  const server = useQuery({ queryKey: KEY, queryFn: () => api<Settings>('/settings') })
+  const can = useCan()
+  const canRead = can('settings.read')
+  const canWrite = can('settings.write')
+  const server = useQuery({ queryKey: KEY, queryFn: () => api<Settings>('/settings'), enabled: canRead })
   // local edits on top of the server values; cleared after a successful save
   const [draft, setDraft] = useState<Settings>({})
   const [saved, setSaved] = useState(false)
@@ -71,7 +76,7 @@ export default function SettingsPage() {
       setSaved(true)
       setTimeout(() => setSaved(false), 1600)
     },
-    onError: (e) => toast.error(t('common.error'), { description: errorMessage(e) }),
+    onError: (e) => toast.error(t('common.error'), { description: describeError(e) }),
   })
 
   return (
@@ -104,59 +109,77 @@ export default function SettingsPage() {
           </CardContent>
         </MotionCard>
 
-        <MotionCard variants={item} className="rounded-2xl shadow-soft">
-          <SectionTitle icon={SlidersHorizontal} title={t('settings.general')} hint={t('settings.generalHint')} />
-          <Separator />
-          <CardContent>
-            {offline ? (
-              <EmptyState icon={WifiOff} title={t('settings.offline')} />
-            ) : (
-              <>
-                <Row id="concurrency" label={t('settings.concurrency')} hint={t('settings.concurrencyHint')}>
-                  <Input
-                    id="concurrency"
-                    type="number"
-                    min={1}
-                    max={64}
-                    className="rounded-xl"
-                    value={settings?.concurrency ?? ''}
-                    onChange={(e) => set('concurrency', e.target.value)}
-                  />
-                </Row>
-                <Separator />
-                <Row id="proxy" label={t('settings.proxy')} hint={t('settings.proxyHint')}>
-                  <Input
-                    id="proxy"
-                    className="rounded-xl font-mono text-xs"
-                    placeholder="http://user:pass@host:port"
-                    value={settings?.proxy ?? ''}
-                    onChange={(e) => set('proxy', e.target.value)}
-                  />
-                </Row>
-                <Separator />
-                <Row id="log_level" label={t('settings.logLevel')} hint={t('settings.logLevelHint')}>
-                  <Select value={settings?.log_level ?? 'INFO'} onValueChange={(v) => set('log_level', v)}>
-                    <SelectTrigger id="log_level" className="w-full rounded-xl">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {['DEBUG', 'INFO', 'WARNING', 'ERROR'].map((l) => (
-                        <SelectItem key={l} value={l}>{l}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </Row>
-              </>
-            )}
-          </CardContent>
-        </MotionCard>
+        {canRead && (
+          <MotionCard variants={item} className="rounded-2xl shadow-soft">
+            <SectionTitle icon={SlidersHorizontal} title={t('settings.general')} hint={t('settings.generalHint')} />
+            <Separator />
+            <CardContent>
+              {offline ? (
+                <EmptyState icon={WifiOff} title={t('settings.offline')} />
+              ) : (
+                <>
+                  <Row id="concurrency" label={t('settings.concurrency')} hint={t('settings.concurrencyHint')}>
+                    <Input
+                      id="concurrency"
+                      type="number"
+                      min={1}
+                      max={64}
+                      className="rounded-xl"
+                      disabled={!canWrite}
+                      value={settings?.concurrency ?? ''}
+                      onChange={(e) => set('concurrency', e.target.value)}
+                    />
+                  </Row>
+                  <Separator />
+                  <Row id="proxy" label={t('settings.proxy')} hint={t('settings.proxyHint')}>
+                    <Input
+                      id="proxy"
+                      className="rounded-xl font-mono text-xs"
+                      placeholder="http://user:pass@host:port"
+                      disabled={!canWrite}
+                      value={settings?.proxy ?? ''}
+                      onChange={(e) => set('proxy', e.target.value)}
+                    />
+                  </Row>
+                  <Separator />
+                  <Row id="log_level" label={t('settings.logLevel')} hint={t('settings.logLevelHint')}>
+                    <Select value={settings?.log_level ?? 'INFO'} onValueChange={(v) => set('log_level', v)} disabled={!canWrite}>
+                      <SelectTrigger id="log_level" className="w-full rounded-xl">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {['DEBUG', 'INFO', 'WARNING', 'ERROR'].map((l) => (
+                          <SelectItem key={l} value={l}>{l}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </Row>
+                  <Separator />
+                  <Row id="registration" label={t('settings.registration')} hint={t('settings.registrationHint')}>
+                    <Select value={settings?.['auth.registration'] ?? 'open'} onValueChange={(v) => set('auth.registration', v)} disabled={!canWrite}>
+                      <SelectTrigger id="registration" className="w-full rounded-xl">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="open">{t('settings.registrationOpen')}</SelectItem>
+                        <SelectItem value="closed">{t('settings.registrationClosed')}</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </Row>
+                </>
+              )}
+            </CardContent>
+          </MotionCard>
+        )}
 
-        <motion.div variants={item} className="flex justify-end">
-          <Button onClick={() => save.mutate(draft)} disabled={!dirty || save.isPending} className="rounded-xl shadow-md shadow-primary/25">
-            {saved ? <Check /> : <Save />}
-            {t('settings.save')}
-          </Button>
-        </motion.div>
+        {canWrite && (
+          <motion.div variants={item} className="flex justify-end">
+            <Button onClick={() => save.mutate(draft)} disabled={!dirty || save.isPending} className="rounded-xl shadow-md shadow-primary/25">
+              {saved ? <Check /> : <Save />}
+              {t('settings.save')}
+            </Button>
+          </motion.div>
+        )}
       </div>
     </div>
   )

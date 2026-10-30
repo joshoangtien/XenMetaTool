@@ -7,4 +7,6 @@ module = Module(
     router=router,
     public_router=public,
     settings={"proxy": "", "log_level": "INFO"},
+    permissions={"settings.read": "View settings", "settings.write": "Change settings"},
+    event_permissions={"settings.": "settings.read"},
 )

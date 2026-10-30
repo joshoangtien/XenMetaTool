@@ -1,17 +1,25 @@
 import { initI18n, type coreMessages } from '@/core/i18n'
 import { modules } from '@/modules'
 import type { AccountsMessages } from '@/modules/accounts'
+import type { AuthMessages } from '@/modules/auth'
 import type { DashboardMessages } from '@/modules/dashboard'
+import type { LicensesMessages } from '@/modules/licenses'
+import type { ProfileMessages } from '@/modules/profile'
 import type { SettingsMessages } from '@/modules/settings'
 import type { TasksMessages } from '@/modules/tasks'
+import type { UsersMessages } from '@/modules/users'
 
 /** Typed keys for `t()`. Listed explicitly (not derived from the registry) to avoid a type cycle:
  *  modules use `t` inside their manifest. `registry.test.ts` checks this matches the registry. */
 type ModuleMessages = {
   accounts: AccountsMessages
+  auth: AuthMessages
   dashboard: DashboardMessages
+  licenses: LicensesMessages
+  profile: ProfileMessages
   settings: SettingsMessages
   tasks: TasksMessages
+  users: UsersMessages
 }
 export type Resources = (typeof coreMessages)['vi'] & ModuleMessages
 

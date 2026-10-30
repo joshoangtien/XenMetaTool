@@ -45,7 +45,8 @@ export function AccountCell({ account, showPlatform }: { account: Account; showP
   )
 }
 
-export function PasswordCell({ account, onCopy }: { account: Account; onCopy: (id: string) => Promise<boolean> }) {
+/** `onCopy` undefined → the user may not reveal passwords; only the mask is shown. */
+export function PasswordCell({ account, onCopy }: { account: Account; onCopy?: (id: string) => Promise<boolean> }) {
   const { t } = useTranslation()
   const [copied, setCopied] = useState(false)
 
@@ -59,7 +60,7 @@ export function PasswordCell({ account, onCopy }: { account: Account; onCopy: (i
   }
 
   const copy = async () => {
-    if (await onCopy(account.id)) {
+    if (onCopy && (await onCopy(account.id))) {
       setCopied(true)
       setTimeout(() => setCopied(false), 1500)
     }
@@ -68,24 +69,26 @@ export function PasswordCell({ account, onCopy }: { account: Account; onCopy: (i
   return (
     <div className="flex items-center gap-1">
       <span className="font-mono text-sm tracking-wider text-muted-foreground">••••••••</span>
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <Button variant="ghost" size="icon-xs" onClick={copy} aria-label={t('accounts.copy')}>
-            <AnimatePresence mode="wait" initial={false}>
-              <motion.span
-                key={String(copied)}
-                initial={{ scale: 0.5, opacity: 0 }}
-                animate={{ scale: 1, opacity: 1 }}
-                exit={{ scale: 0.5, opacity: 0 }}
-                transition={{ duration: 0.12 }}
-              >
-                {copied ? <Check className="size-3 text-success" /> : <Copy className="size-3" />}
-              </motion.span>
-            </AnimatePresence>
-          </Button>
-        </TooltipTrigger>
-        <TooltipContent>{t('accounts.copy')}</TooltipContent>
-      </Tooltip>
+      {onCopy && (
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button variant="ghost" size="icon-xs" onClick={copy} aria-label={t('accounts.copy')}>
+              <AnimatePresence mode="wait" initial={false}>
+                <motion.span
+                  key={String(copied)}
+                  initial={{ scale: 0.5, opacity: 0 }}
+                  animate={{ scale: 1, opacity: 1 }}
+                  exit={{ scale: 0.5, opacity: 0 }}
+                  transition={{ duration: 0.12 }}
+                >
+                  {copied ? <Check className="size-3 text-success" /> : <Copy className="size-3" />}
+                </motion.span>
+              </AnimatePresence>
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent>{t('accounts.copy')}</TooltipContent>
+        </Tooltip>
+      )}
     </div>
   )
 }

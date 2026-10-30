@@ -1,13 +1,13 @@
 """Installed feature modules, in startup order. Add a new module: create `app/modules/<name>/`,
 expose `module = Module(...)` in its `__init__.py`, then list it here. Disable at runtime with
-`XENMETA_DISABLED_MODULES=name1,name2` (system can't be disabled)."""
+`XENMETA_DISABLED_MODULES=name1,name2` (system and auth can't be disabled)."""
 
 import importlib
 
 from app.core.module import Module
 
-INSTALLED = ["system", "accounts", "tasks"]
-CORE = {"system"}
+INSTALLED = ["system", "auth", "accounts", "tasks", "licenses"]
+CORE = {"system", "auth"}
 
 
 def load_modules(disabled: list[str] | None = None) -> list[Module]:

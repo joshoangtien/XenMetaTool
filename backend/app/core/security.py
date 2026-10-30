@@ -1,10 +1,9 @@
-"""Auth dependency and at-rest encryption for secrets.
+"""At-rest encryption for secrets (user auth lives in app/modules/auth).
 
 python -m app.core.security keygen   # print a new Fernet key  (XENMETA_SECRET_KEY)
 python -m app.core.security token    # print a new API token   (XENMETA_API_TOKEN)
 """
 
-import hmac
 import logging
 import os
 import secrets
@@ -12,30 +11,12 @@ import sys
 from functools import lru_cache
 
 from cryptography.fernet import Fernet, InvalidToken
-from fastapi import Depends, HTTPException, status
-from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from app.core.config import Settings, get_settings
 
 log = logging.getLogger(__name__)
 
 ENC_PREFIX = "enc:v1:"
-
-_bearer = HTTPBearer(auto_error=False)
-
-
-def require_auth(
-    creds: HTTPAuthorizationCredentials | None = Depends(_bearer),
-    settings: Settings = Depends(get_settings),
-) -> None:
-    """Constant-time bearer check. No-op when no token is configured (local only — production refuses to start)."""
-    expected = settings.api_token.get_secret_value()
-    if not expected:
-        return
-    given = creds.credentials if creds else ""
-    if not hmac.compare_digest(given.encode(), expected.encode()):
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Unauthorized", headers={"WWW-Authenticate": "Bearer"})
-
 
 # ---- encryption ----
 

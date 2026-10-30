@@ -15,6 +15,8 @@ module = Module(
     router=router,
     jobs=JOBS,
     settings={"concurrency": "2"},
+    permissions={"tasks.read": "View tasks and logs", "tasks.run": "Start tasks", "tasks.stop": "Stop running tasks"},
+    event_permissions={"task.": "tasks.read"},
     on_startup=_startup,
     on_shutdown=runner.shutdown,
 )

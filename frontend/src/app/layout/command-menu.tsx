@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { Languages, SunMoon } from 'lucide-react'
+import { useCan } from '@/core/auth'
 import { useTheme } from '@/core/theme'
 import { languages } from '@/core/i18n'
 import { modules } from '@/modules'
@@ -23,7 +24,8 @@ export function CommandMenu({ open, onOpenChange }: { open: boolean; onOpenChang
   const { resolved, setTheme } = useTheme()
   const nav = navModules(useEnabledModules())
   // registry order is static, so calling each module's hook in a loop keeps hook order stable
-  const commands = modules.flatMap((m) => m.useCommands?.() ?? [])
+  const can = useCan()
+  const commands = modules.flatMap((m) => ('useCommands' in m ? (m.useCommands?.() ?? []) : [])).filter((c) => !c.permission || can(c.permission))
 
   // close when the route changes underneath (back button, link elsewhere)
   const { pathname } = useLocation()

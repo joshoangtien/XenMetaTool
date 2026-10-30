@@ -34,8 +34,16 @@ class Event:
     id: str = field(default_factory=lambda: uuid.uuid4().hex)
     ts: float = field(default_factory=time.time)
     origin: str = INSTANCE_ID
+    # set → delivered only to this user's streams (never serialised to clients)
+    user: str | None = None
 
     def json(self) -> str:
+        d = asdict(self)
+        d.pop("user")
+        return json.dumps(d, default=str, separators=(",", ":"))
+
+    def wire(self) -> str:
+        """Full form for instance-to-instance transport (keeps the target user)."""
         return json.dumps(asdict(self), default=str, separators=(",", ":"))
 
 
@@ -89,8 +97,8 @@ class EventBus:
         self._subs.add(sub)
         return sub
 
-    def publish(self, topic: str, data: Any = None) -> Event:
-        event = Event(topic, data)
+    def publish(self, topic: str, data: Any = None, *, user: str | None = None) -> Event:
+        event = Event(topic, data, user=user)
         if self._loop is None or threading.get_ident() == self._thread:
             self._send(event)
         else:
@@ -139,7 +147,7 @@ class RedisBus(EventBus):
         while True:
             event = await self._outbox.get()
             try:
-                await self._redis.publish(CHANNEL, event.json())
+                await self._redis.publish(CHANNEL, event.wire())
             except Exception:  # noqa: BLE001 — never kill the sender; fall back to local delivery
                 log.exception("redis publish failed; delivering locally only")
                 self._dispatch(event)
@@ -170,6 +178,6 @@ def get_bus() -> EventBus:
     return bus
 
 
-def notify(title: str, message: str = "", level: str = "info", **extra: Any) -> None:
-    """User-facing notification (bell + toast in the UI)."""
-    bus.publish("notification", {"level": level, "title": title, "message": message, **extra})
+def notify(title: str, message: str = "", level: str = "info", *, user: str | None = None, **extra: Any) -> None:
+    """User-facing notification (bell + toast in the UI). `user` → only that user sees it."""
+    bus.publish("notification", {"level": level, "title": title, "message": message, **extra}, user=user)

@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
-import { errorMessage } from '@/core/api'
+import { describeError } from '@/core/i18n/errors'
 import { copyText } from '@/core/platform'
 import { useFallbackInterval, useRealtimeEvent } from '@/core/realtime'
 import { accountKeys, accountsApi } from './api'
@@ -21,7 +21,7 @@ export function useAccountCounts() {
 export function useAccountActions() {
   const { t } = useTranslation()
   const qc = useQueryClient()
-  const fail = (e: unknown) => toast.error(t('common.error'), { description: errorMessage(e) })
+  const fail = (e: unknown) => toast.error(t('common.error'), { description: describeError(e) })
   const patch = (a: Account) =>
     qc.setQueriesData<Account[]>({ queryKey: [...accountKeys.all, 'list'] }, (list) => list?.map((x) => (x.id === a.id ? a : x)))
 

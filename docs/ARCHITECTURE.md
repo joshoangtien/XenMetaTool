@@ -22,12 +22,14 @@
 ## Backend: `backend/app/`
 
 ```
-core/          config (theo môi trường), security (auth, mã hoá), middleware, logging, module contract
+core/          config (theo môi trường), security (mã hoá), permissions, plans, errors, middleware, module contract
 db/            engine (SQLite | Postgres), kiểu cột (UTCDateTime, EncryptedStr), migrate()
 services/      events (Memory | Redis bus), cache (Memory | Redis)
 modules/
   __init__.py  INSTALLED = ["system", "accounts", "tasks"]
-  system/      health, info, settings, /events (SSE)
+  system/      health, info, settings, /events (SSE, lọc theo quyền/user)
+  auth/        users, roles, sessions, đăng nhập/quên mật khẩu, principal.py (require_permission/feature)
+  licenses/    key nâng cấp gói
   accounts/    models · schemas · service (nghiệp vụ) · router (HTTP)
   tasks/       models · runner (concurrency, log, events) · jobs · router
 migrations/    Alembic (render_as_batch để chạy được trên SQLite)
@@ -48,7 +50,8 @@ migrations/    Alembic (render_as_batch để chạy được trên SQLite)
    ```
 3. Thêm `"<name>"` vào `INSTALLED` trong `app/modules/__init__.py`.
 4. Tạo migration: `uv run alembic revision --autogenerate -m "<name>: ..."`, đọc lại file sinh ra, rồi chạy `alembic upgrade head`.
-5. Phát realtime khi dữ liệu thay đổi: `get_bus().publish("<name>.changed", {...})`. Thông báo cho người dùng: `notify(title, message, level)`.
+5. Khai báo permission (`permissions={"<name>.read": "..."}`), gắn `dependencies=[Depends(require_permission("<name>.read"))]` cho route, và khai báo `event_permissions={"<name>.": "<name>.read"}` để chỉ người có quyền mới nhận event.
+6. Phát realtime khi dữ liệu thay đổi: `get_bus().publish("<name>.changed", {...})`, thêm `user=<id>` nếu chỉ một người cần nhận. Thông báo cho người dùng: `notify(title, message, level, user=...)`.
 
 Quy ước: nghiệp vụ đặt trong `service.py` (không phụ thuộc HTTP, job tái sử dụng được); router chỉ map HTTP sang service. Không bao giờ log hoặc cache secret.
 
@@ -60,7 +63,8 @@ Có thể tắt module lúc chạy bằng `XENMETA_DISABLED_MODULES=accounts`. M
 core/       hạ tầng, không có UI nghiệp vụ
   env.ts            nơi duy nhất đọc import.meta.env
   platform.ts       Tauri vs browser: openExternal (chỉ http/https), copyText, backend_config
-  api/              client fetch (auth, timeout, ApiError, sự kiện 401), lưu token
+  api/              client fetch (bearer, tự refresh và retry khi gặp 401, ApiError + code)
+  auth/             session (access token trong bộ nhớ, refresh single-flight), useMe/useCan/<Can>
   realtime/         SSE parser, RealtimeClient (reconnect + backoff), hooks
   query/            QueryClient mặc định
   i18n/             init i18next + chuỗi dùng chung (app, header, common, …)
@@ -100,6 +104,7 @@ app/        shell: providers, routes, layout (sidebar, header, command menu), re
      nav: { group: 'workspace', icon: Boxes, order: 40 },
      i18n,
      backend: '<id>',                 // ẩn màn hình nếu backend tắt module này
+     permission: '<id>.read',         // ẩn menu/route nếu user không có quyền
      useRealtime: useXxxRealtime,     // luôn được mount, giữ cache đồng bộ
      useCommands: () => [...],        // thêm lệnh vào command palette (Ctrl K)
    })
