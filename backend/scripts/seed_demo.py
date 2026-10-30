@@ -28,7 +28,8 @@ from sqlmodel import Session, delete, select  # noqa: E402
 
 from app.db import get_engine, utcnow  # noqa: E402
 from app.db.migrate import migrate  # noqa: E402
-from app.modules.accounts.models import PLATFORMS, Account  # noqa: E402
+from app.modules.accounts.models import Account, AccountCredential  # noqa: E402
+from app.modules.accounts.platforms import PLATFORMS  # noqa: E402
 
 FIRST = [
     "linh",
@@ -92,7 +93,7 @@ def age(rnd: random.Random, max_minutes: int) -> timedelta:
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--clear", action="store_true")
-    ap.add_argument("--platform", choices=PLATFORMS)
+    ap.add_argument("--platform", choices=list(PLATFORMS))
     ap.add_argument("--count", type=int, default=24)
     ap.add_argument("--plan", choices=["free", "premium", "api_key"])
     ap.add_argument("--state", choices=["in_use", "locked"])
@@ -119,18 +120,22 @@ def main() -> None:
         oauth_ratio = args.oauth_ratio if args.oauth_ratio is not None else (0.0 if uniform else 0.3)
         now = utcnow()
 
+        keys = list(PLATFORMS)
         rows = []
+        secrets_ = []
         for i in range(args.count):
             email = f"{username(rnd)}@{args.domain}"
             while email in taken:
                 email = f"{username(rnd)}{rnd.randint(100, 9999)}@{args.domain}"
             taken.add(email)
+            account_id = uuid.uuid4().hex[:12]
+            if rnd.random() >= oauth_ratio:
+                secrets_.append(AccountCredential(account_id=account_id, kind="password", value=password()))
             rows.append(
                 Account(
-                    id=uuid.uuid4().hex[:12],
-                    platform=args.platform or PLATFORMS[i % len(PLATFORMS)],
+                    id=account_id,
+                    platform=args.platform or keys[i % len(keys)],
                     email=email,
-                    password=None if rnd.random() < oauth_ratio else password(),
                     plan=args.plan or rnd.choice(["free", "free", "premium", "api_key"]),
                     state=args.state or rnd.choice(["in_use", "in_use", "locked"]),
                     usage=args.usage if args.usage is not None else rnd.randint(0, 100),
@@ -140,6 +145,8 @@ def main() -> None:
                 )
             )
         s.add_all(rows)
+        s.flush()  # credentials reference these rows
+        s.add_all(secrets_)
         s.commit()
         print(f"added {len(rows)} accounts @{args.domain}")
 

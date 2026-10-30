@@ -7,9 +7,9 @@ module = Module(
     router=router,
     permissions={
         "accounts.read": "View accounts",
-        "accounts.write": "Add, sync and sign out accounts",
+        "accounts.write": "Add accounts, store their credentials and run platform actions",
         "accounts.delete": "Delete accounts",
-        "accounts.reveal_password": "Copy stored account passwords",
+        "accounts.reveal_password": "Copy stored account passwords and tokens",
     },
     event_permissions={"accounts.": "accounts.read"},
 )

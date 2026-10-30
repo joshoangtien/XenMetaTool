@@ -36,6 +36,16 @@ modules/
 migrations/    Alembic (render_as_batch để chạy được trên SQLite)
 ```
 
+### Thêm nền tảng tài khoản
+
+Nền tảng là plugin trong `app/modules/accounts/platforms/`. Tab, form thêm tài khoản và nút thao tác ở frontend đều lấy từ `GET /api/accounts/platforms`, nên không cần sửa frontend.
+
+1. Chỉ lưu tài khoản: thêm một `PlatformPlugin(...)` vào `catalog.py`, khai báo `credentials` là các loại secret nền tảng dùng.
+2. Có thao tác: tạo subclass, khai báo `actions` (`CHECK`, `REFRESH_TOKEN`, `SYNC` hoặc `Action` riêng kèm nhãn theo ngôn ngữ) và viết `run_action`. Hàm trả về `ActionResult`; service tự lưu trạng thái, gói, hạn mức, ngày hết hạn và token mới.
+3. Lỗi muốn hiện cho người dùng thì raise `PlatformError`, không để secret trong thông báo. Lỗi khác chỉ hiện "Action failed".
+
+Secret nằm trong bảng `account_credential`, mã hoá từng dòng và không bao giờ trả về trong danh sách. Plugin chỉ dùng cách đăng nhập và API chính thức của nền tảng.
+
 ### Thêm module backend
 
 1. Tạo `app/modules/<name>/` gồm `models.py`, `schemas.py`, `service.py` và `router.py`. Router dùng prefix `/<name>`.

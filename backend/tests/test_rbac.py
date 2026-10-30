@@ -8,11 +8,13 @@ def test_viewer_is_read_only(make_user):
 
 
 def test_user_cannot_reveal_passwords_or_delete(client, make_user):
-    a = client.post("/api/accounts", json={"platform": "grok", "email": "p@example.com", "password": "pw"}).json()
+    a = client.post(
+        "/api/accounts", json={"platform": "grok", "email": "p@example.com", "credentials": {"password": "pw"}}
+    ).json()
     u = make_user(["user"])
-    assert u.get(f"/api/accounts/{a['id']}/password").status_code == 403
+    assert u.get(f"/api/accounts/{a['id']}/credentials/password").status_code == 403
     assert u.delete(f"/api/accounts/{a['id']}").status_code == 403
-    assert client.get(f"/api/accounts/{a['id']}/password").status_code == 200
+    assert client.get(f"/api/accounts/{a['id']}/credentials/password").status_code == 200
     client.delete(f"/api/accounts/{a['id']}")
 
 

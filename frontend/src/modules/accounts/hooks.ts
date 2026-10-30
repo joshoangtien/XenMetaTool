@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
+import { ApiError } from '@/core/api'
 import { describeError } from '@/core/i18n/errors'
 import { copyText } from '@/core/platform'
 import { useFallbackInterval, useRealtimeEvent } from '@/core/realtime'
@@ -17,6 +18,10 @@ export function useAccountCounts() {
   return useQuery({ queryKey: accountKeys.counts(), queryFn: accountsApi.counts, refetchInterval: interval })
 }
 
+export function usePlatforms() {
+  return useQuery({ queryKey: accountKeys.platforms(), queryFn: accountsApi.platforms, staleTime: 5 * 60_000 })
+}
+
 /** Row actions. Each patches the cache optimistically from the server response; realtime tells other clients. */
 export function useAccountActions() {
   const { t } = useTranslation()
@@ -25,13 +30,26 @@ export function useAccountActions() {
   const patch = (a: Account) =>
     qc.setQueriesData<Account[]>({ queryKey: [...accountKeys.all, 'list'] }, (list) => list?.map((x) => (x.id === a.id ? a : x)))
 
-  const sync = useMutation({
-    mutationFn: accountsApi.sync,
-    onSuccess: (a) => {
-      patch(a)
-      toast.success(t('accounts.synced'))
+  const create = useMutation({
+    mutationFn: accountsApi.create,
+    onSuccess: () => {
+      toast.success(t('accounts.added'))
+      return qc.invalidateQueries({ queryKey: accountKeys.all })
     },
     onError: fail,
+  })
+
+  const runAction = useMutation({
+    mutationFn: accountsApi.runAction,
+    onSuccess: ({ account, message }) => {
+      patch(account)
+      toast.success(message || t('accounts.actionDone'))
+    },
+    onError: (e) => {
+      // the plugin's own message says what went wrong; the generic text for a 502 wouldn't
+      const detail = e instanceof ApiError && e.code === 'platform_action_failed' && typeof e.detail === 'string' ? e.detail : describeError(e)
+      toast.error(t('common.error'), { description: detail })
+    },
   })
 
   const logout = useMutation({
@@ -55,8 +73,8 @@ export function useAccountActions() {
   const copyPassword = async (id: string) => {
     try {
       // fetched on demand, never cached
-      const { password } = await accountsApi.password(id)
-      await copyText(password)
+      const { value } = await accountsApi.credential(id, 'password')
+      await copyText(value)
       toast.success(t('accounts.copied'))
       return true
     } catch (e) {
@@ -65,7 +83,7 @@ export function useAccountActions() {
     }
   }
 
-  return { sync, logout, remove, copyPassword }
+  return { create, runAction, logout, remove, copyPassword }
 }
 
 /** Mounted once by the shell: any change (this or another client/instance) refreshes account data. */
