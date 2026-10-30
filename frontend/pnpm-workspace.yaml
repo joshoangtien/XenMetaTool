@@ -1,5 +1,0 @@
-minimumReleaseAgeExclude:
-  - framer-motion@14.8.0
-  - lucide-react@1.65.0
-  - motion-dom@14.8.0
-  - motion@14.8.0
