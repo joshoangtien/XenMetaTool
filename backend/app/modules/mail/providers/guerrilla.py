@@ -39,9 +39,11 @@ def _text(v: object, limit: int) -> str:
 
 def _ts(v: object) -> datetime:
     try:
-        return datetime.fromtimestamp(int(str(v)), UTC)
+        ts = int(str(v))
     except (TypeError, ValueError):
-        return datetime.now(UTC)
+        ts = 0
+    # the welcome message comes with timestamp 0
+    return datetime.fromtimestamp(ts, UTC) if ts > 0 else datetime.now(UTC)
 
 
 def _message(m: dict) -> ProviderMessage:

@@ -69,6 +69,24 @@ def test_parse_detects_codes():
     assert detect("Weekly newsletter", "Deals 123456") == (False, None)
 
 
+def test_parse_detects_dashed_codes():
+    assert detect("Your code", "Use 123-456 to sign in") == (True, "123-456")
+    assert detect("Your code", "Use 123–456 to sign in") == (True, "123-456")  # en dash
+    assert detect("Your code", "Use 1-2-3-4-5-6") == (True, "1-2-3-4-5-6")
+    assert detect("Your code", "code: 12-34-56") == (True, "12-34-56")
+    # keyword and code only in the body
+    assert detect("Welcome", "Thanks", "<p>Your code is <b>654-321</b></p>") == (True, "654-321")
+
+
+def test_parse_ignores_lookalikes():
+    assert detect("Your code", "Paid 123456.78") == (True, None)
+    assert detect("Your code", "Colour #123456, see /123456/") == (True, None)
+    assert detect("Your code", "Call 0912-345-678") == (True, None)
+    assert detect("Your code", "Sent on 2026-10-30 at 10-30-26") == (True, None)
+    # marketing mail mentioning "code" in the body is not a verification mail
+    assert detect("Sale", "Deals", "<p>Use promo code SAVE20 near 700000</p>") == (False, None)
+
+
 def test_create_random_and_custom(client, fake):
     assert DOMAIN in client.get("/api/mail/domains").json()
     rand = _create(client)

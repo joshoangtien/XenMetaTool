@@ -8,7 +8,13 @@ export function elapsed(iso: string, now: number): string {
   return `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`
 }
 
-export const matchesFilter = (m: MailMessage, f: MailFilter) =>
+/** `Name <a@b.c>` → name + address; a bare address is its own name. */
+export function parseSender(raw: string): { name: string; email: string } {
+  const m = raw.match(/^\s*"?([^"<]*?)"?\s*<([^>]+)>\s*$/)
+  return m ? { name: m[1].trim() || m[2], email: m[2] } : { name: raw.trim(), email: '' }
+}
+
+export const matchesFilter =(m: MailMessage, f: MailFilter) =>
   f === 'all' || (f === 'unread' ? !m.read : f === 'starred' ? m.starred : m.is_verification)
 
 export function filterMessages(list: MailMessage[], f: MailFilter, q: string) {

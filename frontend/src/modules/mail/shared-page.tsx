@@ -115,7 +115,7 @@ export default function SharedInboxPage() {
         )}
       </main>
 
-      <MessageDialog message={open} load={(m) => api.message(m.id)} queryKey={[...mailKeys.shared(key), 'message']} onClose={() => setOpen(null)} />
+      <MessageDialog message={open} load={(m) => api.message(m.id)} queryKey={[...mailKeys.shared(key), 'message']} to={box.data?.address} onClose={() => setOpen(null)} />
     </div>
   )
 }
