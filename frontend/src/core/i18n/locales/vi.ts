@@ -42,6 +42,11 @@ const vi = {
     reconnecting: 'Đang kết nối lại…',
     offline: 'Mất kết nối',
   },
+  startup: {
+    connecting: 'Đang khởi động backend…',
+    failed: 'Không kết nối được backend',
+    failedHint: 'Backend chưa chạy hoặc đã dừng. Kiểm tra cửa sổ terminal / log của backend rồi thử lại.',
+  },
   update: {
     title: 'Có phiên bản mới',
     desc: 'Backend đã cập nhật lên v{{version}}. Tải lại để dùng bản mới nhất.',
