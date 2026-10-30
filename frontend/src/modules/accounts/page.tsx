@@ -1,0 +1,290 @@
+import { useMemo, useState } from 'react'
+import { AnimatePresence, motion } from 'motion/react'
+import { useTranslation } from 'react-i18next'
+import { AppWindowMac, CreditCard, LogOut, RefreshCw, Search, Trash2, UsersRound, X } from 'lucide-react'
+import { openExternal } from '@/core/platform'
+import { cn } from '@/shared/lib/utils'
+import { dateTime, relativeTime } from '@/shared/lib/format'
+import { useNow } from '@/shared/hooks/use-now'
+import { Button } from '@/shared/components/ui/button'
+import { Card } from '@/shared/components/ui/card'
+import { Checkbox } from '@/shared/components/ui/checkbox'
+import { Input } from '@/shared/components/ui/input'
+import { Skeleton } from '@/shared/components/ui/skeleton'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/shared/components/ui/table'
+import { Tabs, TabsList, TabsTrigger } from '@/shared/components/ui/tabs'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/shared/components/ui/tooltip'
+import { EmptyState, item, PageHeader } from '@/shared/components'
+import { AccountCell, ActionButton, LifecycleBadge, PasswordCell, PlanBadge, StateBadge, UsageBar } from './components/cells'
+import { DeleteDialog } from './components/delete-dialog'
+import { Pagination } from './components/pagination'
+import { useAccountActions, useAccountCounts, useAccounts } from './hooks'
+import { platformOf, platforms } from './platforms'
+
+const MotionCard = motion.create(Card)
+
+export default function AccountsPage() {
+  const { t, i18n } = useTranslation()
+  const [tab, setTab] = useState('all')
+  const [query, setQuery] = useState('')
+  const [selected, setSelected] = useState<Set<string>>(new Set())
+  const [syncing, setSyncing] = useState<Set<string>>(new Set())
+  const [confirm, setConfirm] = useState<string[] | null>(null)
+  const [page, setPage] = useState(0)
+  const [pageSize, setPageSize] = useState(50)
+  const now = useNow()
+  const list = useAccounts(tab)
+  const { data: counts = {} } = useAccountCounts()
+  const { sync, logout, remove, copyPassword } = useAccountActions()
+  const accounts = useMemo(() => list.data ?? [], [list.data])
+  const loading = list.isPending
+
+  const visible = useMemo(() => {
+    const q = query.trim().toLowerCase()
+    return q ? accounts.filter((a) => a.email.toLowerCase().includes(q)) : accounts
+  }, [accounts, query])
+
+  // clamp when the list shrinks (delete, search) below the current page
+  const pageCount = Math.max(1, Math.ceil(visible.length / pageSize))
+  const current = Math.min(page, pageCount - 1)
+  const pageRows = visible.slice(current * pageSize, (current + 1) * pageSize)
+
+  const allChecked = pageRows.length > 0 && pageRows.every((a) => selected.has(a.id))
+  const someChecked = pageRows.some((a) => selected.has(a.id))
+
+  // header checkbox acts on the current page
+  const toggleAll = () =>
+    setSelected((s) => {
+      const n = new Set(s)
+      for (const a of pageRows) {
+        if (allChecked) n.delete(a.id)
+        else n.add(a.id)
+      }
+      return n
+    })
+  const toggle = (id: string) =>
+    setSelected((s) => {
+      const n = new Set(s)
+      if (n.has(id)) n.delete(id)
+      else n.add(id)
+      return n
+    })
+
+  const changeTab = (v: string) => {
+    setTab(v)
+    setPage(0)
+    setSelected(new Set())
+  }
+
+  const doSync = async (id: string) => {
+    setSyncing((s) => new Set(s).add(id))
+    await Promise.allSettled([sync.mutateAsync(id), new Promise((r) => setTimeout(r, 500))]) // keep the spin visible
+    setSyncing((s) => {
+      const n = new Set(s)
+      n.delete(id)
+      return n
+    })
+  }
+
+  const doDelete = async () => {
+    if (!confirm) return
+    await remove.mutateAsync(confirm).catch(() => {})
+    setSelected((s) => new Set([...s].filter((id) => !confirm.includes(id))))
+    setConfirm(null)
+  }
+
+  const showPlatform = tab === 'all'
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      <PageHeader
+        title={t('accounts.title')}
+        description={t('accounts.subtitle')}
+        actions={
+          <Button variant="outline" onClick={() => void list.refetch()} disabled={list.isFetching} className="rounded-xl">
+            <RefreshCw className={cn(list.isFetching && 'animate-spin')} /> {t('accounts.refresh')}
+          </Button>
+        }
+      />
+
+      <MotionCard variants={item} className="gap-0 overflow-hidden rounded-2xl py-0 shadow-soft">
+        {/* platform tabs + search */}
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b px-4 py-3">
+          <Tabs value={tab} onValueChange={changeTab} className="max-w-full overflow-x-auto overflow-y-hidden">
+            <TabsList className="h-9">
+              {[{ key: 'all', label: t('accounts.all'), dot: '' }, ...platforms].map((p) => (
+                <TabsTrigger key={p.key} value={p.key} className="gap-1.5 px-3 text-xs">
+                  {p.dot && <span className={cn('size-1.5 rounded-full', p.dot)} />}
+                  {p.label}
+                  <span className="rounded bg-muted px-1 text-[10px] text-muted-foreground tabular-nums">{counts[p.key] ?? 0}</span>
+                </TabsTrigger>
+              ))}
+            </TabsList>
+          </Tabs>
+          <div className="relative w-full sm:w-64">
+            <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              value={query}
+              onChange={(e) => {
+                setQuery(e.target.value)
+                setPage(0)
+              }}
+              placeholder={t('accounts.search')} className="h-9 rounded-xl pl-9" />
+          </div>
+        </div>
+
+        {/* bulk action bar */}
+        <AnimatePresence initial={false}>
+          {selected.size > 0 && (
+            <motion.div
+              initial={{ height: 0, opacity: 0 }}
+              animate={{ height: 'auto', opacity: 1 }}
+              exit={{ height: 0, opacity: 0 }}
+              transition={{ type: 'spring', stiffness: 420, damping: 36 }}
+              className="overflow-hidden border-b bg-primary/5"
+            >
+              <div className="flex items-center gap-3 px-4 py-2 text-sm">
+                <span className="font-medium">{t('accounts.selected', { count: selected.size })}</span>
+                <Button size="sm" variant="ghost" onClick={() => setSelected(new Set())} className="text-muted-foreground">
+                  <X /> {t('accounts.clearSelection')}
+                </Button>
+                <Button size="sm" variant="destructive" className="ml-auto" onClick={() => setConfirm([...selected])}>
+                  <Trash2 /> {t('accounts.deleteSelected')}
+                </Button>
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        {/* table */}
+        {loading ? (
+          <div className="space-y-2 p-4">
+            {Array.from({ length: 6 }).map((_, i) => (
+              <Skeleton key={i} className="h-12 w-full rounded-lg" />
+            ))}
+          </div>
+        ) : visible.length === 0 ? (
+          <EmptyState icon={UsersRound} title={query ? t('accounts.noMatch') : t('accounts.empty')} hint={query ? undefined : t('accounts.emptyHint')} />
+        ) : (
+          <Table>
+            <TableHeader className="bg-muted/40">
+              <TableRow className="hover:bg-transparent">
+                <TableHead className="w-10 pl-4">
+                  <Checkbox checked={allChecked ? true : someChecked ? 'indeterminate' : false} onCheckedChange={toggleAll} aria-label={t('accounts.selectAll')} />
+                </TableHead>
+                <TableHead>{t('accounts.colAccount')}</TableHead>
+                <TableHead>{t('accounts.colPassword')}</TableHead>
+                <TableHead>{t('accounts.colType')}</TableHead>
+                <TableHead>{t('accounts.colState')}</TableHead>
+                <TableHead>{t('accounts.colUsage')}</TableHead>
+                <TableHead>{t('accounts.colLifecycle')}</TableHead>
+                <TableHead>{t('accounts.colTime')}</TableHead>
+                <TableHead className="cell-sticky-end pr-4 text-right">{t('accounts.colActions')}</TableHead>
+              </TableRow>
+            </TableHeader>
+            {/* keyed by page: a page change swaps the body instead of animating 50 exits */}
+            <TableBody key={`${tab}-${current}-${pageSize}`}>
+              <AnimatePresence initial={false}>
+                {pageRows.map((a) => {
+                  const p = platformOf(a.platform)
+                  const isSel = selected.has(a.id)
+                  return (
+                    <motion.tr
+                      key={a.id}
+                      layout="position"
+                      initial={{ opacity: 0 }}
+                      animate={{ opacity: 1 }}
+                      exit={{ opacity: 0, x: -12 }}
+                      transition={{ duration: 0.18 }}
+                      data-state={isSel ? 'selected' : undefined}
+                      className="border-b transition-colors hover:bg-muted/40 data-[state=selected]:bg-primary/5"
+                    >
+                      <TableCell className="pl-4">
+                        <Checkbox checked={isSel} onCheckedChange={() => toggle(a.id)} aria-label={a.email} />
+                      </TableCell>
+                      <TableCell className="max-w-56">
+                        <AccountCell account={a} showPlatform={showPlatform} />
+                      </TableCell>
+                      <TableCell>
+                        <PasswordCell account={a} onCopy={copyPassword} />
+                      </TableCell>
+                      <TableCell>
+                        <PlanBadge plan={a.plan} />
+                      </TableCell>
+                      <TableCell>
+                        <StateBadge state={a.state} />
+                      </TableCell>
+                      <TableCell>
+                        <UsageBar value={a.usage} />
+                      </TableCell>
+                      <TableCell>
+                        <LifecycleBadge lifecycle={a.lifecycle} />
+                      </TableCell>
+                      <TableCell>
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <span className="cursor-default text-xs whitespace-nowrap text-muted-foreground tabular-nums">
+                              {relativeTime(a.used_since, i18n.language, now) ?? t('accounts.justNow')}
+                            </span>
+                          </TooltipTrigger>
+                          <TooltipContent>{dateTime(a.used_since, i18n.language)}</TooltipContent>
+                        </Tooltip>
+                      </TableCell>
+                      <TableCell className="cell-sticky-end pr-4">
+                        <div className="flex justify-end gap-0.5">
+                          <ActionButton label={t('accounts.sync')} onClick={() => doSync(a.id)}>
+                            <RefreshCw className={cn(syncing.has(a.id) && 'animate-spin')} />
+                          </ActionButton>
+                          <ActionButton label={t('accounts.logout')} onClick={() => logout.mutate(a.id)}>
+                            <LogOut />
+                          </ActionButton>
+                          {a.lifecycle === 'paid' ? (
+                            // empty slot keeps the icons lined up with the rows that still show it
+                            <span aria-hidden className="size-8 shrink-0" />
+                          ) : (
+                            <ActionButton label={t('accounts.pay')} onClick={() => openExternal(p.billingUrl)}>
+                              <CreditCard />
+                            </ActionButton>
+                          )}
+                          <ActionButton label={t('accounts.openBrowser')} onClick={() => openExternal(p.url)}>
+                            <AppWindowMac />
+                          </ActionButton>
+                          <ActionButton danger label={t('accounts.delete')} onClick={() => setConfirm([a.id])}>
+                            <Trash2 />
+                          </ActionButton>
+                        </div>
+                      </TableCell>
+                    </motion.tr>
+                  )
+                })}
+              </AnimatePresence>
+            </TableBody>
+          </Table>
+        )}
+
+        {!loading && visible.length > 0 && (
+          <Pagination
+            page={current}
+            pageCount={pageCount}
+            pageSize={pageSize}
+            shown={pageRows.length}
+            total={visible.length}
+            onPage={setPage}
+            onPageSize={(n) => {
+              setPageSize(n)
+              setPage(0)
+            }}
+          />
+        )}
+      </MotionCard>
+
+      <DeleteDialog
+        count={confirm?.length ?? 0}
+        open={!!confirm}
+        pending={remove.isPending}
+        onCancel={() => setConfirm(null)}
+        onConfirm={doDelete}
+      />
+    </div>
+  )
+}

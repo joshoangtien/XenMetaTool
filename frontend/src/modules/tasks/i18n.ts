@@ -1,0 +1,85 @@
+/** Strings for the tasks module — available as t('tasks.<key>'). Every locale must match `vi`'s shape. */
+const vi = {
+  title: 'Tác vụ',
+  subtitle: 'Tạo, theo dõi và xem log theo thời gian thực',
+  create: 'Tạo tác vụ',
+  list: 'Danh sách',
+  logs: 'Nhật ký',
+  stop: 'Dừng',
+  selectHint: 'Chọn một tác vụ để xem nhật ký',
+  waiting: 'Đang chờ log…',
+  created: 'Đã tạo tác vụ',
+  stopped: 'Đã dừng tác vụ',
+  filterAll: 'Tất cả',
+  filterRunning: 'Đang chạy',
+  filterDone: 'Đã xong',
+  demoName: 'Tác vụ mẫu',
+  empty: 'Chưa có tác vụ nào',
+  emptyHint: 'Tạo tác vụ đầu tiên để bắt đầu',
+  newTask: 'Tạo tác vụ mới',
+  status: {
+    pending: 'Chờ',
+    running: 'Đang chạy',
+    done: 'Hoàn thành',
+    failed: 'Lỗi',
+    stopped: 'Đã dừng',
+  },
+}
+
+export type TasksMessages = typeof vi
+
+const en: TasksMessages = {
+  title: 'Tasks',
+  subtitle: 'Create, monitor and stream logs in real time',
+  create: 'New task',
+  list: 'Tasks',
+  logs: 'Logs',
+  stop: 'Stop',
+  selectHint: 'Select a task to view its logs',
+  waiting: 'Waiting for logs…',
+  created: 'Task created',
+  stopped: 'Task stopped',
+  filterAll: 'All',
+  filterRunning: 'Running',
+  filterDone: 'Finished',
+  demoName: 'Demo task',
+  empty: 'No tasks yet',
+  emptyHint: 'Create your first task to get started',
+  newTask: 'Create new task',
+  status: {
+    pending: 'Pending',
+    running: 'Running',
+    done: 'Done',
+    failed: 'Failed',
+    stopped: 'Stopped',
+  },
+}
+
+const zh: TasksMessages = {
+  title: '任务',
+  subtitle: '创建、监控并实时查看日志',
+  create: '新建任务',
+  list: '任务列表',
+  logs: '日志',
+  stop: '停止',
+  selectHint: '选择一个任务查看日志',
+  waiting: '等待日志…',
+  created: '任务已创建',
+  stopped: '任务已停止',
+  filterAll: '全部',
+  filterRunning: '运行中',
+  filterDone: '已结束',
+  demoName: '示例任务',
+  empty: '暂无任务',
+  emptyHint: '创建第一个任务开始使用',
+  newTask: '新建任务',
+  status: {
+    pending: '等待',
+    running: '运行中',
+    done: '已完成',
+    failed: '失败',
+    stopped: '已停止',
+  },
+}
+
+export default { vi, en, zh }

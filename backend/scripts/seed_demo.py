@@ -26,10 +26,40 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from sqlmodel import Session, delete, select  # noqa: E402
 
-from app.db import PLATFORMS, Account, engine, init_db, utcnow  # noqa: E402
+from app.db import get_engine, utcnow  # noqa: E402
+from app.db.migrate import migrate  # noqa: E402
+from app.modules.accounts.models import PLATFORMS, Account  # noqa: E402
 
-FIRST = ["linh", "minh", "an", "khoa", "trang", "huy", "mai", "nam", "thao", "duc", "vy", "quang", "phuong", "tuan",
-         "lan", "hoang", "bao", "ngoc", "son", "hieu", "long", "tam", "yen", "kiet", "nhi", "dat", "thu", "vinh"]
+FIRST = [
+    "linh",
+    "minh",
+    "an",
+    "khoa",
+    "trang",
+    "huy",
+    "mai",
+    "nam",
+    "thao",
+    "duc",
+    "vy",
+    "quang",
+    "phuong",
+    "tuan",
+    "lan",
+    "hoang",
+    "bao",
+    "ngoc",
+    "son",
+    "hieu",
+    "long",
+    "tam",
+    "yen",
+    "kiet",
+    "nhi",
+    "dat",
+    "thu",
+    "vinh",
+]
 LAST = ["nguyen", "tran", "le", "pham", "hoang", "vu", "vo", "dang", "bui", "do", "ho", "ngo", "duong", "ly"]
 SEP = ["", ".", "_"]
 
@@ -39,7 +69,14 @@ def username(rnd: random.Random) -> str:
     parts = [rnd.choice(FIRST), rnd.choice(LAST)]
     rnd.shuffle(parts)
     name = rnd.choice(SEP).join(parts)
-    tail = rnd.choice([str(rnd.randint(1, 99)), str(rnd.randint(1980, 2008)), "", "_" + "".join(rnd.choices(string.ascii_lowercase + string.digits, k=2))])
+    tail = rnd.choice(
+        [
+            str(rnd.randint(1, 99)),
+            str(rnd.randint(1980, 2008)),
+            "",
+            "_" + "".join(rnd.choices(string.ascii_lowercase + string.digits, k=2)),
+        ]
+    )
     return name + tail
 
 
@@ -67,8 +104,8 @@ def main() -> None:
     ap.add_argument("--seed", type=int)
     args = ap.parse_args()
 
-    init_db()
-    with Session(engine) as s:
+    migrate()
+    with Session(get_engine()) as s:
         if args.clear:
             n = s.exec(delete(Account).where(Account.email.endswith(f"@{args.domain}"))).rowcount
             s.commit()
@@ -97,7 +134,8 @@ def main() -> None:
                     plan=args.plan or rnd.choice(["free", "free", "premium", "api_key"]),
                     state=args.state or rnd.choice(["in_use", "in_use", "locked"]),
                     usage=args.usage if args.usage is not None else rnd.randint(0, 100),
-                    lifecycle=args.lifecycle or rnd.choice(["active", "active", "active", "creating", "paying", "paid"]),
+                    lifecycle=args.lifecycle
+                    or rnd.choice(["active", "active", "active", "creating", "paying", "paid"]),
                     used_since=now - age(rnd, args.max_age_days * 24 * 60),
                 )
             )

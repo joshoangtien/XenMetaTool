@@ -1,0 +1,116 @@
+# Kiến trúc
+
+## Tổng quan
+
+```
+┌──────────── Tauri shell (Rust) ────────────┐
+│ sinh token ngẫu nhiên → chạy backend        │
+│ webview ──invoke('backend_config')──► token │
+└───────────────┬─────────────────────────────┘
+                │ HTTP + Bearer            ┌─────────── nginx (web) ───────────┐
+ React SPA ─────┼──────────────────────────► SPA tĩnh + load-balance /api      │
+  TanStack Query│  GET /api/events (SSE)   └──────┬──────────────┬────────────┘
+  RealtimeClient│                                 ▼              ▼
+                ▼                           backend #1  …   backend #N
+         FastAPI backend ──── EventBus ◄──── Redis pub/sub ────►
+          modules: system │ accounts │ tasks      Cache (memory | Redis)
+                └──────── SQLite (local) | Postgres (server) ─────┘
+```
+
+**Luồng realtime:** module backend gọi `bus.publish("task.updated", data)`. `RedisBus` phát event tới mọi instance, và mỗi instance đẩy nó xuống các client SSE đang kết nối. Phía frontend, một kết nối duy nhất `RealtimeClient` nhận event, rồi hook `useRealtime` của module cập nhật cache TanStack Query (`setQueryData` / `invalidateQueries`). Không có polling. Chỉ khi stream bị mất thì query mới tự refetch mỗi 15–30 giây (`useFallbackInterval`). Sau khi kết nối lại, server gửi `system.hello` và client refetch toàn bộ để bù các event bị lỡ. Nếu version backend thay đổi, UI hiện thông báo "Có phiên bản mới".
+
+## Backend: `backend/app/`
+
+```
+core/          config (theo môi trường), security (auth, mã hoá), middleware, logging, module contract
+db/            engine (SQLite | Postgres), kiểu cột (UTCDateTime, EncryptedStr), migrate()
+services/      events (Memory | Redis bus), cache (Memory | Redis)
+modules/
+  __init__.py  INSTALLED = ["system", "accounts", "tasks"]
+  system/      health, info, settings, /events (SSE)
+  accounts/    models · schemas · service (nghiệp vụ) · router (HTTP)
+  tasks/       models · runner (concurrency, log, events) · jobs · router
+migrations/    Alembic (render_as_batch để chạy được trên SQLite)
+```
+
+### Thêm module backend
+
+1. Tạo `app/modules/<name>/` gồm `models.py`, `schemas.py`, `service.py` và `router.py`. Router dùng prefix `/<name>`.
+2. Trong `__init__.py`, import `models` rồi khai báo:
+   ```python
+   module = Module(
+       name="<name>",
+       router=router,                 # tự mount dưới /api và tự áp auth
+       jobs={"<name>.sync": JobSpec(run=sync_job, params=SyncParams)},
+       settings={"<name>.interval": "60"},
+       on_startup=..., on_shutdown=...,
+   )
+   ```
+3. Thêm `"<name>"` vào `INSTALLED` trong `app/modules/__init__.py`.
+4. Tạo migration: `uv run alembic revision --autogenerate -m "<name>: ..."`, đọc lại file sinh ra, rồi chạy `alembic upgrade head`.
+5. Phát realtime khi dữ liệu thay đổi: `get_bus().publish("<name>.changed", {...})`. Thông báo cho người dùng: `notify(title, message, level)`.
+
+Quy ước: nghiệp vụ đặt trong `service.py` (không phụ thuộc HTTP, job tái sử dụng được); router chỉ map HTTP sang service. Không bao giờ log hoặc cache secret.
+
+Có thể tắt module lúc chạy bằng `XENMETA_DISABLED_MODULES=accounts`. Màn hình tương ứng ở frontend cũng tự ẩn.
+
+## Frontend: `frontend/src/`
+
+```
+core/       hạ tầng, không có UI nghiệp vụ
+  env.ts            nơi duy nhất đọc import.meta.env
+  platform.ts       Tauri vs browser: openExternal (chỉ http/https), copyText, backend_config
+  api/              client fetch (auth, timeout, ApiError, sự kiện 401), lưu token
+  realtime/         SSE parser, RealtimeClient (reconnect + backoff), hooks
+  query/            QueryClient mặc định
+  i18n/             init i18next + chuỗi dùng chung (app, header, common, …)
+  module.ts         contract AppModule + defineModule
+  notifications.ts  store chuông thông báo
+  theme.tsx
+shared/     khối UI dùng lại được, không biết gì về nghiệp vụ
+  components/ui/    primitive của shadcn
+  components/       PageHeader, EmptyState, ErrorBoundary, PageSkeleton, ProgressBar, …
+  hooks/, lib/      useNow, useMediaQuery, format, utils
+modules/    mỗi tính năng là một thư mục
+  index.ts          registry: danh sách module duy nhất của app
+  <id>/
+    index.ts        defineModule({...}) + public API cho module khác dùng
+    page.tsx        màn hình (lazy load, tách chunk riêng)
+    api.ts          gọi API + query keys
+    hooks.ts        useQuery / useMutation / useRealtime
+    types.ts, lib.ts, components/, i18n.ts (vi/en/zh, typed)
+app/        shell: providers, routes, layout (sidebar, header, command menu), realtime bridge
+```
+
+### Ranh giới giữa các tầng (ESLint chặn khi vi phạm)
+
+- `core/` không import `shared/` (trừ `shared/lib`), `modules/` hay `app/`.
+- `shared/` không import `modules/` hay `app/`.
+- Module khác chỉ được import qua public API `@/modules/<id>`, không bao giờ `@/modules/<id>/hooks`. Bên trong một module thì dùng đường dẫn tương đối (`./api`).
+- Không dùng `dangerouslySetInnerHTML`, `innerHTML`, `eval`, `javascript:`; không ghi secret vào `localStorage`.
+
+### Thêm module frontend
+
+1. Tạo `src/modules/<id>/` gồm `page.tsx`, `i18n.ts` (đủ 3 ngôn ngữ, cùng cấu trúc, có key `title`) và `index.ts`:
+   ```ts
+   export default defineModule({
+     id: '<id>',
+     path: '/<id>',
+     page: lazy(() => import('./page')),
+     nav: { group: 'workspace', icon: Boxes, order: 40 },
+     i18n,
+     backend: '<id>',                 // ẩn màn hình nếu backend tắt module này
+     useRealtime: useXxxRealtime,     // luôn được mount, giữ cache đồng bộ
+     useCommands: () => [...],        // thêm lệnh vào command palette (Ctrl K)
+   })
+   export type { XxxMessages } from './i18n'
+   ```
+2. Import module vào `src/modules/index.ts`, và thêm kiểu message vào `ModuleMessages` trong `src/app/i18n.ts` để `t('<id>.…')` được kiểm tra kiểu.
+3. Route, sidebar, breadcrumb, command palette, realtime và i18n được nối tự động. `registry.test.ts` kiểm tra id/path không trùng và các ngôn ngữ có đủ key.
+
+### Giao diện đồng nhất
+
+- Mỗi trang dùng `PageHeader` và các thẻ `Card` với `rounded-2xl shadow-soft`. Trạng thái rỗng dùng `EmptyState`, trạng thái đang tải dùng `Skeleton`/`PageSkeleton`. Màu chỉ lấy từ token trong `index.css` (`success`, `warning`, `info`, `destructive`, …).
+- Mỗi trang được bọc `ErrorBoundary` riêng: một module bị crash thì phần còn lại của app vẫn chạy.
+- Màn hình hẹp (< 768px): sidebar tự thu thành thanh icon.
+- Tôn trọng tuỳ chọn "reduce motion" của hệ điều hành (`MotionConfig reducedMotion="user"`).
