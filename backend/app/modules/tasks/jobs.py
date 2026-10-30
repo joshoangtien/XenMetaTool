@@ -21,4 +21,4 @@ async def demo(ctx: JobContext) -> None:
     ctx.log("Completed")
 
 
-JOBS = {"demo": JobSpec(run=demo, params=DemoParams)}
+JOBS = {"demo": JobSpec(run=demo, params=DemoParams, resumable=True)}

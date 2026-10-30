@@ -40,6 +40,15 @@ export function useStopTask() {
   })
 }
 
+export function useRetryTask() {
+  const { t } = useTranslation()
+  return useMutation({
+    mutationFn: tasksApi.retry,
+    onSuccess: (_, id) => toast(t('tasks.retried'), { description: id }),
+    onError: (e) => toast.error(t('common.error'), { description: describeError(e) }),
+  })
+}
+
 /** History from the API + live `task.log` events, merged by sequence number. */
 export function useTaskLogs(taskId: string | null) {
   const [state, setState] = useState<{ id: string | null; lines: LogLine[] }>({ id: taskId, lines: [] })

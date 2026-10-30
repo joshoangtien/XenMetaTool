@@ -1,5 +1,5 @@
 import { KeyRound, RefreshCw, ShieldCheck, Zap, type LucideIcon } from 'lucide-react'
-import type { FileFormat, ImportPreview, OnDuplicate, Platform, PlatformAction } from './types'
+import type { Account, FileFormat, ImportPreview, OnDuplicate, Platform, PlatformAction } from './types'
 
 const ACTION_ICONS: Record<string, LucideIcon> = { check: ShieldCheck, refresh_token: KeyRound, sync: RefreshCw }
 
@@ -28,6 +28,17 @@ export const importWrites = (p: Pick<ImportPreview, 'new' | 'duplicates'>, onDup
 /** An account can outlive its plugin (removed from the backend): still show it, with no links or actions. */
 export const platformOf = (list: Platform[], key: string): Platform =>
   list.find((p) => p.key === key) ?? { key, label: key, color: '#71717a', url: '', billing_url: '', credentials: [], actions: [] }
+
+/** Actions at least one of these accounts' platforms offers, for the bulk bar. The backend leaves out the others. */
+export function sharedActions(accounts: Pick<Account, 'platform'>[], platforms: Platform[]): PlatformAction[] {
+  const keys = new Set(accounts.map((a) => a.platform))
+  const byId = new Map<string, PlatformAction>()
+  for (const p of platforms) {
+    if (!keys.has(p.key)) continue
+    for (const action of p.actions) if (!byId.has(action.id)) byId.set(action.id, action)
+  }
+  return [...byId.values()]
+}
 
 /** Action labels come from the plugin, per locale ("vi", or "vi-VN" from the browser). */
 export function actionLabel(action: PlatformAction, language: string) {

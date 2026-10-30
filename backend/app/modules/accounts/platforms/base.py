@@ -10,7 +10,14 @@ CREDENTIAL_KINDS: tuple[str, ...] = get_args(CredentialKind)
 
 
 class PlatformError(Exception):
-    """A plugin failure whose message is safe to show the user and store. Never put a secret in it."""
+    """A plugin failure whose message is safe to show the user and store. Never put a secret in it.
+
+    `category` groups failures in statistics (network | auth | rate_limit | platform | internal). `transient` says
+    trying again later may work, so a task retries it; an expired token, say, stays expired."""
+
+    def __init__(self, message: str, category: str = "platform", transient: bool = False) -> None:
+        super().__init__(message)
+        self.category, self.transient = category, transient
 
 
 @dataclass(frozen=True)

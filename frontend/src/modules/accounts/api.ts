@@ -12,6 +12,8 @@ export const accountsApi = {
   credential: (id: string, kind: CredentialKind) => api<{ value: string }>(`/accounts/${enc(id)}/credentials/${kind}`),
   runAction: ({ id, action }: { id: string; action: string }) =>
     api<{ account: Account; message: string }>(`/accounts/${enc(id)}/actions/${enc(action)}`, { method: 'POST' }),
+  bulkAction: ({ action, ids, language }: { action: string; ids: string[]; language: string }) =>
+    api<{ tasks: { id: string }[]; skipped: number }>(`/accounts/actions/${enc(action)}`, { method: 'POST', json: { ids, language } }),
   export: async (json: ExportBody) => {
     const res = await apiFetch('/accounts/export', { method: 'POST', json, timeoutMs: TRANSFER_TIMEOUT })
     if (!res.ok) throw new ApiError(res.status, res.statusText)
@@ -28,5 +30,6 @@ export const accountKeys = {
   all: ['accounts'] as const,
   list: (platform: string) => [...accountKeys.all, 'list', platform] as const,
   counts: () => [...accountKeys.all, 'counts'] as const,
-  platforms: () => [...accountKeys.all, 'platforms'] as const,
+  // not under `all`: account events invalidate that, and the plugin list doesn't change with them
+  platforms: () => ['account-platforms'] as const,
 }

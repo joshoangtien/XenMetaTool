@@ -4,12 +4,15 @@ from sqlmodel import Session
 from app.core.errors import AppError
 from app.db import get_session
 from app.modules.accounts import service, transfer
+from app.modules.accounts.jobs import account_lock
 from app.modules.accounts.models import Account
 from app.modules.accounts.platforms import PLATFORMS, CredentialKind, PlatformError
 from app.modules.accounts.schemas import (
     AccountIn,
     AccountOut,
     ActionResultOut,
+    BulkActionIn,
+    BulkActionOut,
     CredentialIn,
     ExportIn,
     Ids,
@@ -20,6 +23,8 @@ from app.modules.accounts.schemas import (
     PlatformOut,
 )
 from app.modules.auth.principal import Principal, get_principal, require_permission
+from app.modules.tasks.models import task_view
+from app.modules.tasks.runner import runner
 
 router = APIRouter(prefix="/accounts", tags=["accounts"])
 
@@ -144,15 +149,36 @@ def delete_credential(
     return _out(s, a)
 
 
+@router.post("/actions/{action_id}", dependencies=WRITE)
+def start_bulk_action(
+    action_id: str, body: BulkActionIn, p: Principal = Depends(get_principal), s: Session = Depends(get_session)
+) -> BulkActionOut:
+    # bulk size is a plan limit (see app/core/plans.py)
+    limit = p.limit("bulk_actions")
+    if limit is not None and len(body.ids) > limit:
+        raise HTTPException(402, f"Your plan allows acting on {limit} accounts at once — upgrade for more")
+    if not runner.started:
+        raise HTTPException(409, "The tasks module is disabled")
+    tasks, skipped = service.start_bulk_action(s, body.ids, action_id, body.language, p.user_id)
+    if not tasks:
+        raise HTTPException(404, "None of these accounts has such an action")
+    return BulkActionOut(tasks=[task_view(t) for t in tasks], skipped=skipped)
+
+
 @router.post("/{account_id}/actions/{action_id}", dependencies=WRITE)
 async def run_action(action_id: str, a: Account = Depends(_get), s: Session = Depends(get_session)) -> ActionResultOut:
     plugin = PLATFORMS.get(a.platform)
     if plugin is None or action_id not in {x.id for x in plugin.actions}:
         raise HTTPException(404, "This platform has no such action")
+    lock = account_lock(a.id)
+    if not runner.try_hold(lock):
+        raise AppError(409, "A task is working on this account", "account_busy")
     try:
         result = await service.run_action(s, a, action_id)
     except PlatformError as e:
         raise AppError(502, str(e), "platform_action_failed") from e
+    finally:
+        runner.release(lock)
     return ActionResultOut(account=_out(s, a), message=result.message)
 
 

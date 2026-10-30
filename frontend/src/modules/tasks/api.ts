@@ -6,6 +6,7 @@ export const tasksApi = {
   stats: () => api<TaskStats>('/tasks/stats'),
   create: (body: { name: string; job?: string; params?: Record<string, unknown> }) => api<Task>('/tasks', { method: 'POST', json: body }),
   stop: (id: string) => api<{ ok: boolean }>(`/tasks/${encodeURIComponent(id)}/stop`, { method: 'POST' }),
+  retry: (id: string) => api<{ ok: boolean }>(`/tasks/${encodeURIComponent(id)}/retry`, { method: 'POST' }),
   logs: (id: string, after = 0) => api<LogLine[]>(`/tasks/${encodeURIComponent(id)}/logs?after=${after}`),
 }
 

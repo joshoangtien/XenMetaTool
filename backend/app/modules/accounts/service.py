@@ -12,11 +12,14 @@ from app.modules.accounts import transfer
 from app.modules.accounts.models import Account, AccountCredential
 from app.modules.accounts.platforms import PLATFORMS, AccountView, ActionResult, PlatformError
 from app.modules.accounts.schemas import AccountIn, ImportRow
+from app.modules.tasks.models import Task
+from app.modules.tasks.runner import classify, runner
 from app.services.cache import get_cache
 from app.services.events import get_bus
 
 log = logging.getLogger(__name__)
 
+ACTION_JOB = "accounts.action"
 COUNTS_KEY = "accounts:counts"
 COUNTS_TTL = 60
 
@@ -229,7 +232,8 @@ async def run_action(s: Session, a: Account, action_id: str) -> ActionResult:
         s.add(a)
         s.commit()
         _changed("updated", [a.id])
-        raise PlatformError(message) from e
+        category, transient = classify(e)
+        raise PlatformError(message, category, transient) from e
 
     _apply(a, result)
     _store_credentials(s, a.id, result.credentials)
@@ -238,6 +242,26 @@ async def run_action(s: Session, a: Account, action_id: str) -> ActionResult:
     s.refresh(a)
     _changed("updated", [a.id])
     return result
+
+
+def start_bulk_action(s: Session, ids: list[str], action_id: str, language: str, by: str) -> tuple[list[Task], int]:
+    """One queued task per platform, so the platform limit applies. Accounts without this action are left out.
+    Returns the tasks and how many accounts were left out."""
+    by_platform: dict[str, list[str]] = {}
+    accounts = s.exec(select(Account).where(col(Account.id).in_(ids))).all()
+    for a in accounts:
+        plugin = PLATFORMS.get(a.platform)
+        if plugin and any(x.id == action_id for x in plugin.actions):
+            by_platform.setdefault(a.platform, []).append(a.id)
+
+    tasks = []
+    for platform, account_ids in by_platform.items():
+        plugin = PLATFORMS[platform]
+        action = next(x for x in plugin.actions if x.id == action_id)
+        label = action.labels.get(language.split("-")[0]) or action.labels.get("en") or action.id
+        params = {"platform": platform, "action": action_id, "ids": account_ids}
+        tasks.append(runner.submit(ACTION_JOB, f"{plugin.label}: {label} ({len(account_ids)})", params, created_by=by))
+    return tasks, len(ids) - sum(len(x) for x in by_platform.values())
 
 
 def logout(s: Session, a: Account) -> Account:

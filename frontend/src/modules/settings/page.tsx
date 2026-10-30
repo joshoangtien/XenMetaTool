@@ -131,6 +131,19 @@ export default function SettingsPage() {
                     />
                   </Row>
                   <Separator />
+                  <Row id="group_concurrency" label={t('settings.groupConcurrency')} hint={t('settings.groupConcurrencyHint')}>
+                    <Input
+                      id="group_concurrency"
+                      type="number"
+                      min={1}
+                      max={64}
+                      className="rounded-xl"
+                      disabled={!canWrite}
+                      value={settings?.group_concurrency ?? ''}
+                      onChange={(e) => set('group_concurrency', e.target.value)}
+                    />
+                  </Row>
+                  <Separator />
                   <Row id="proxy" label={t('settings.proxy')} hint={t('settings.proxyHint')}>
                     <Input
                       id="proxy"
