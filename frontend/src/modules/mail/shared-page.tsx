@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
@@ -10,10 +10,11 @@ import { LanguageSwitcher } from '@/shared/components/language-switcher'
 import { ThemeSwitcher } from '@/shared/components/theme-switcher'
 import { Badge } from '@/shared/components/ui/badge'
 import { Button } from '@/shared/components/ui/button'
+import { cn } from '@/shared/lib/utils'
 import { mailKeys, sharedApi } from './api'
 import { AddressCard } from './components/address-card'
 import { Inbox } from './components/inbox'
-import { MessageDialog } from './components/message-dialog'
+import { MessageView } from './components/message-view'
 import { AutoCard } from './components/side-cards'
 import { isShortcut } from './lib'
 import type { MailMessage } from './types'
@@ -29,6 +30,7 @@ export default function SharedInboxPage() {
   const [auto, setAuto] = useState(true) // guests have no realtime stream, so poll by default
   const [seconds, setSeconds] = useState(30)
   const [open, setOpen] = useState<MailMessage | null>(null)
+  const closeMessage = useCallback(() => setOpen(null), [])
 
   const box = useQuery({ queryKey: mailKeys.shared(key), queryFn: api.get, enabled: !!key, retry: false })
   const messages = useQuery({
@@ -102,20 +104,20 @@ export default function SharedInboxPage() {
           </div>
         ) : (
           <>
-            <div className="grid gap-4 lg:grid-cols-3">
+            {open && <MessageView key={open.id} message={open} load={(m) => api.message(m.id)} queryKey={[...mailKeys.shared(key), 'message']} to={box.data?.address} onBack={closeMessage} />}
+            {/* stays mounted while reading so the inbox keeps its filter and search */}
+            <div className={cn('grid gap-4 lg:grid-cols-3', open && 'hidden')}>
               <div className="min-w-0 lg:col-span-2">
                 <AddressCard label={t('mail.address')} box={box.data ?? null} creating={box.isPending} refreshing={refresh.isPending} onRefresh={() => refresh.mutate(false)} />
               </div>
               <AutoCard enabled={auto} seconds={seconds} onEnabled={setAuto} onSeconds={setSeconds} />
             </div>
-            <div className="flex min-h-0 flex-col rounded-2xl border bg-card shadow-soft">
+            <div className={cn('flex min-h-0 flex-col rounded-2xl border bg-card shadow-soft', open && 'hidden')}>
               <Inbox guest messages={messages.data ?? []} loading={box.isPending || messages.isPending} onOpen={setOpen} />
             </div>
           </>
         )}
       </main>
-
-      <MessageDialog message={open} load={(m) => api.message(m.id)} queryKey={[...mailKeys.shared(key), 'message']} to={box.data?.address} onClose={() => setOpen(null)} />
     </div>
   )
 }

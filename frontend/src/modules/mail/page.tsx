@@ -1,13 +1,14 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { motion } from 'motion/react'
 import { useTranslation } from 'react-i18next'
 import { item, PageHeader } from '@/shared/components'
+import { cn } from '@/shared/lib/utils'
 import { mailApi, mailKeys } from './api'
 import { AddressCard } from './components/address-card'
 import { CustomDialog, HistoryDialog, ShareDialog } from './components/dialogs'
 import { Inbox } from './components/inbox'
-import { MessageDialog } from './components/message-dialog'
+import { MessageView } from './components/message-view'
 import { AutoCard, DomainCard } from './components/side-cards'
 import { useCreateMailbox, useDomains, useInterval, useMailboxes, useMessages, useRefreshMailbox, useToggleStar, useUpdateMailbox } from './hooks'
 import { isShortcut } from './lib'
@@ -30,7 +31,10 @@ export default function MailPage() {
   const [auto, setAuto] = useState(false)
   const [seconds, setSeconds] = useState(30)
   const [dialog, setDialog] = useState<'share' | 'custom' | 'history' | null>(null)
-  const [open, setOpen] = useState<MailMessage | null>(null)
+  const [reading, setReading] = useState<{ boxId: string; message: MailMessage } | null>(null)
+  // switching to another address leaves the message that was being read
+  const open = reading && reading.boxId === current?.id ? reading.message : null
+  const closeMessage = useCallback(() => setReading(null), [])
   const domain = current?.domain ?? domains.data?.[0] ?? ''
 
   // first visit: generate an address right away
@@ -67,7 +71,7 @@ export default function MailPage() {
     return () => window.removeEventListener('keydown', onKey)
   })
 
-  const openMessage = (m: MailMessage) => setOpen(m)
+  const openMessage = (m: MailMessage) => current && setReading({ boxId: current.id, message: m })
   const loadMessage = async (m: MailMessage) => {
     const detail = await mailApi.message(current!.id, m.id)
     if (!m.read) {
@@ -79,46 +83,52 @@ export default function MailPage() {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <PageHeader title={t('mail.title')} description={t('mail.subtitle')} />
-      <div className="grid gap-4 lg:grid-cols-3">
-        <motion.div variants={item} className="min-w-0 lg:col-span-2">
-          <AddressCard
-            box={current}
-            creating={create.isPending || (boxes.isPending && !current)}
-            refreshing={refresh.isPending}
-            onRefresh={doRefresh}
-            owner={{
-              onNew: doNew,
-              onNote: (note) => current && update.mutate({ id: current.id, note }),
-              onQr: () => setDialog('share'),
-              onShare: () => setDialog('share'),
-              onCustom: () => setDialog('custom'),
-              onHistory: () => setDialog('history'),
-            }}
-          />
-        </motion.div>
-        <motion.div variants={item} className="grid min-w-0 gap-4">
-          <DomainCard domains={domains.data ?? []} value={domain} disabled={!current} onChange={(d) => current && update.mutate({ id: current.id, domain: d })} />
-          <AutoCard enabled={auto} seconds={seconds} onEnabled={setAuto} onSeconds={setSeconds} />
+      {open && current && (
+        <MessageView
+          key={open.id}
+          message={open}
+          load={loadMessage}
+          queryKey={['mail', 'message', current.id]}
+          to={current.address}
+          onBack={closeMessage}
+          onToggleStar={(m) => {
+            star.mutate(m)
+            setReading({ boxId: current.id, message: { ...m, starred: !m.starred } })
+            void qc.invalidateQueries({ queryKey: ['mail', 'message', current.id] })
+          }}
+        />
+      )}
+      {/* stays mounted while reading so the inbox keeps its filter and search */}
+      <div className={cn('flex min-h-0 flex-1 flex-col', open && 'hidden')}>
+        <PageHeader title={t('mail.title')} description={t('mail.subtitle')} />
+        <div className="grid gap-4 lg:grid-cols-3">
+          <motion.div variants={item} className="min-w-0 lg:col-span-2">
+            <AddressCard
+              box={current}
+              creating={create.isPending || (boxes.isPending && !current)}
+              refreshing={refresh.isPending}
+              onRefresh={doRefresh}
+              owner={{
+                onNew: doNew,
+                onNote: (note) => current && update.mutate({ id: current.id, note }),
+                onQr: () => setDialog('share'),
+                onShare: () => setDialog('share'),
+                onCustom: () => setDialog('custom'),
+                onHistory: () => setDialog('history'),
+              }}
+            />
+          </motion.div>
+          <motion.div variants={item} className="grid min-w-0 gap-4">
+            <DomainCard domains={domains.data ?? []} value={domain} disabled={!current} onChange={(d) => current && update.mutate({ id: current.id, domain: d })} />
+            <AutoCard enabled={auto} seconds={seconds} onEnabled={setAuto} onSeconds={setSeconds} />
+          </motion.div>
+        </div>
+
+        <motion.div variants={item} className="mt-4 flex min-h-0 flex-1 flex-col rounded-2xl border bg-card shadow-soft">
+          <Inbox key={current?.id} messages={messages.data ?? []} loading={!!current && messages.isPending} onOpen={openMessage} onToggleStar={(m) => star.mutate(m)} />
         </motion.div>
       </div>
 
-      <motion.div variants={item} className="mt-4 flex min-h-0 flex-1 flex-col rounded-2xl border bg-card shadow-soft">
-        <Inbox key={current?.id} messages={messages.data ?? []} loading={!!current && messages.isPending} onOpen={openMessage} onToggleStar={(m) => star.mutate(m)} />
-      </motion.div>
-
-      <MessageDialog
-        message={open}
-        load={loadMessage}
-        queryKey={['mail', 'message', current?.id]}
-        to={current?.address}
-        onClose={() => setOpen(null)}
-        onToggleStar={(m) => {
-          star.mutate(m)
-          setOpen({ ...m, starred: !m.starred })
-          void qc.invalidateQueries({ queryKey: ['mail', 'message', current?.id] })
-        }}
-      />
       <ShareDialog box={dialog === 'share' ? current : null} onClose={() => setDialog(null)} />
       {dialog === 'custom' && (
         <CustomDialog
