@@ -3,10 +3,11 @@ import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { ApiError } from '@/core/api'
 import { describeError } from '@/core/i18n/errors'
-import { copyText } from '@/core/platform'
+import { copyText, saveFile } from '@/core/platform'
 import { useFallbackInterval, useRealtimeEvent } from '@/core/realtime'
 import { accountKeys, accountsApi } from './api'
-import type { Account } from './types'
+import { exportFileName } from './lib'
+import type { Account, ExportBody } from './types'
 
 export function useAccounts(platform: string) {
   const interval = useFallbackInterval(30_000)
@@ -84,6 +85,35 @@ export function useAccountActions() {
   }
 
   return { create, runAction, logout, remove, copyPassword }
+}
+
+/** Import and export. The file's content stays in the dialog, never in the query cache. */
+export function useAccountTransfer() {
+  const { t } = useTranslation()
+  const qc = useQueryClient()
+  const fail = (e: unknown) => {
+    const detail = e instanceof ApiError && e.code === 'invalid_import_file' ? t('accounts.transfer.badFile') : describeError(e)
+    toast.error(t('common.error'), { description: detail })
+  }
+
+  const exportFile = useMutation({
+    mutationFn: async (body: ExportBody) => saveFile(await accountsApi.export(body), exportFileName(body.format, body.include_secrets)),
+    onSuccess: () => toast.success(t('accounts.transfer.exported')),
+    onError: fail,
+  })
+
+  const preview = useMutation({ mutationFn: accountsApi.previewImport, onError: fail })
+
+  const importFile = useMutation({
+    mutationFn: accountsApi.import,
+    onSuccess: (r) => {
+      toast.success(t('accounts.transfer.imported', r))
+      return qc.invalidateQueries({ queryKey: accountKeys.all })
+    },
+    onError: fail,
+  })
+
+  return { exportFile, preview, importFile }
 }
 
 /** Mounted once by the shell: any change (this or another client/instance) refreshes account data. */

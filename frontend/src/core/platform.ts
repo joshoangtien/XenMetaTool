@@ -32,6 +32,18 @@ export function openExternal(url: string) {
   window.open(parsed.href, '_blank', 'noopener,noreferrer')
 }
 
+/** Hand a generated file to the user: the browser's (or webview's) download. */
+export function saveFile(blob: Blob, name: string) {
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = name
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  setTimeout(() => URL.revokeObjectURL(url), 10_000) // the download has to start first
+}
+
 /** Native clipboard in Tauri; in a browser, the Clipboard API with an execCommand fallback
  *  (the API is often denied in embedded webviews or once the click's user activation expires). */
 export async function copyText(text: string) {

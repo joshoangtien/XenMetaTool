@@ -38,3 +38,20 @@ export type Platform = {
 export type NewAccount = { platform: string; email: string; plan: Plan; credentials: Partial<Record<CredentialKind, string>> }
 
 export type Counts = Record<string, number>
+
+export type FileFormat = 'json' | 'csv'
+export type OnDuplicate = 'skip' | 'update'
+export type ExportBody = { format: FileFormat; ids?: string[]; platform?: string; include_secrets: boolean }
+export type ImportBody = { format: FileFormat; content: string; on_duplicate: OnDuplicate }
+
+export type ImportPreview = {
+  total: number
+  new: number
+  duplicates: number
+  invalid: number
+  errors: { line: number; message: string }[]
+  ignored_columns: string[]
+  limit: number | null
+}
+
+export type ImportResult = { created: number; updated: number; skipped: number; invalid: number }

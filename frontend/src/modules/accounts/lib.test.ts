@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { actionLabel, hash, pageNumbers, platformOf } from './lib'
+import { actionLabel, exportFileName, fileFormatOf, hash, importWrites, pageNumbers, platformOf } from './lib'
 
 describe('pageNumbers', () => {
   it('lists every page when there are few', () => {
@@ -27,6 +27,25 @@ describe('actionLabel', () => {
     expect(actionLabel(action, 'vi-VN')).toBe('Kiểm tra')
     expect(actionLabel(action, 'zh')).toBe('Check')
     expect(actionLabel({ id: 'check', labels: {} }, 'vi')).toBe('check')
+  })
+})
+
+describe('transfer helpers', () => {
+  it('picks the format from the file name, CSV unless it says JSON', () => {
+    expect(fileFormatOf('Accounts.JSON')).toBe('json')
+    expect(fileFormatOf('accounts.csv')).toBe('csv')
+    expect(fileFormatOf('accounts.txt')).toBe('csv')
+  })
+
+  it('marks files that hold secrets in their name', () => {
+    const now = new Date('2026-10-31T12:00:00Z')
+    expect(exportFileName('csv', false, now)).toBe('xenmeta-accounts-2026-10-31.csv')
+    expect(exportFileName('json', true, now)).toBe('xenmeta-accounts-2026-10-31-SECRETS.json')
+  })
+
+  it('counts duplicates as writes only when updating', () => {
+    expect(importWrites({ new: 3, duplicates: 2 }, 'skip')).toBe(3)
+    expect(importWrites({ new: 3, duplicates: 2 }, 'update')).toBe(5)
   })
 })
 

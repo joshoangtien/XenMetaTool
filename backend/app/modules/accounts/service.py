@@ -1,13 +1,17 @@
 """Business logic, independent of HTTP — reusable from jobs and other modules."""
 
 import logging
+from dataclasses import dataclass, field
+from typing import Any
 
+from pydantic import ValidationError
 from sqlmodel import Session, col, func, select
 
 from app.db import new_id, utcnow
+from app.modules.accounts import transfer
 from app.modules.accounts.models import Account, AccountCredential
 from app.modules.accounts.platforms import PLATFORMS, AccountView, ActionResult, PlatformError
-from app.modules.accounts.schemas import AccountIn
+from app.modules.accounts.schemas import AccountIn, ImportRow
 from app.services.cache import get_cache
 from app.services.events import get_bus
 
@@ -98,6 +102,100 @@ def reveal_credential(s: Session, a: Account, kind: str, by: str) -> str | None:
     # audit trail: who saw which secret — never the secret itself
     log.info("%s of account %s revealed to user %s", kind, a.id, by)
     return row.value
+
+
+# ---- export / import ----
+
+
+def export_rows(
+    s: Session, ids: list[str] | None, platform: str | None, with_secrets: bool, by: str
+) -> list[dict[str, Any]]:
+    q = select(Account).order_by(Account.used_since.desc())
+    if ids is not None:
+        q = q.where(col(Account.id).in_(ids))
+    if platform:
+        q = q.where(Account.platform == platform)
+    accounts = s.exec(q).all()
+    if not with_secrets:
+        return [transfer.to_row(a) for a in accounts]
+
+    wanted = {a.id for a in accounts}
+    secrets: dict[str, dict[str, str]] = {}
+    for c in s.exec(select(AccountCredential).order_by(col(AccountCredential.id))).all():
+        if c.account_id in wanted:
+            secrets.setdefault(c.account_id, {})[c.kind] = c.value
+    # audit trail: who took which secrets out — never the secrets themselves
+    log.warning("user %s exported %d accounts with their secrets", by, len(accounts))
+    return [transfer.to_row(a, secrets.get(a.id, {})) for a in accounts]
+
+
+@dataclass
+class ImportPlan:
+    """What a file would do. Preview and import share it, so the preview can't promise anything else."""
+
+    total: int
+    new: list[ImportRow] = field(default_factory=list)
+    duplicates: list[tuple[ImportRow, Account]] = field(default_factory=list)
+    errors: list[tuple[int, str]] = field(default_factory=list)
+    ignored_columns: list[str] = field(default_factory=list)
+
+
+def _describe(e: ValidationError) -> str:
+    # built from locations and rule messages only: pydantic's `input` could be a password
+    parts = []
+    for err in e.errors(include_input=False, include_context=False, include_url=False):
+        where = ".".join(str(x) for x in err["loc"])
+        parts.append(f"{where}: {err['msg']}" if where else err["msg"])
+    return "; ".join(parts)[:300]
+
+
+def plan_import(s: Session, content: str, fmt: str) -> ImportPlan:
+    parsed = transfer.parse(content, fmt)
+    plan = ImportPlan(total=len(parsed.rows), ignored_columns=parsed.ignored_columns)
+    # the same address on a platform is the same account, whatever its case
+    existing: dict[tuple[str, str], Account] = {}
+    for a in s.exec(select(Account)).all():
+        existing.setdefault((a.platform, a.email.lower()), a)
+
+    seen: set[tuple[str, str]] = set()
+    for line, raw in parsed.rows:
+        try:
+            row = ImportRow.model_validate(raw)
+        except ValidationError as e:
+            plan.errors.append((line, _describe(e)))
+            continue
+        key = (row.platform, row.email.lower())
+        if key in seen:
+            plan.errors.append((line, "Repeats an account from earlier in this file"))
+        elif key in existing:
+            plan.duplicates.append((row, existing[key]))
+        else:
+            plan.new.append(row)
+        seen.add(key)
+    return plan
+
+
+def run_import(s: Session, plan: ImportPlan, on_duplicate: str, by: str) -> tuple[int, int]:
+    """Apply a plan in one transaction. Returns (created, updated)."""
+    created = [Account(id=new_id(), **row.model_dump(exclude={"credentials"}, exclude_unset=True)) for row in plan.new]
+    s.add_all(created)
+    s.flush()  # the credentials reference these rows
+    for a, row in zip(created, plan.new, strict=True):
+        s.add_all(AccountCredential(account_id=a.id, kind=k, value=v) for k, v in row.credentials.items())
+
+    updated = 0
+    if on_duplicate == "update":
+        for row, a in plan.duplicates:
+            # only what the file gives: a value it leaves out is kept
+            for name in row.model_fields_set - {"platform", "email", "credentials"}:
+                setattr(a, name, getattr(row, name))
+            s.add(a)
+            _store_credentials(s, a.id, row.credentials)
+            updated += 1
+    s.commit()
+    log.info("user %s imported accounts: %d created, %d updated", by, len(created), updated)
+    _changed("imported", [])
+    return len(created), updated
 
 
 # ---- platform actions ----
