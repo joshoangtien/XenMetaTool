@@ -28,7 +28,10 @@ const PUBLIC_AUTH = new Set([
   '/auth/password/reset',
   '/auth/email/verify',
 ])
-const isAuthPath = (path: string) => PUBLIC_AUTH.has(path.split('?')[0])
+const isAuthPath = (path: string) => {
+  const p = path.split('?')[0]
+  return PUBLIC_AUTH.has(p) || p.startsWith('/mail/shared') // guest inbox: share key, no session
+}
 
 /** Low-level fetch against `/api` with auth + timeout. On a 401 it refreshes the session once and retries. */
 export async function apiFetch(path: string, options: RequestOptions = {}): Promise<Response> {

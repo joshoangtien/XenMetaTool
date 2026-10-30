@@ -8,8 +8,7 @@ import { Button } from '@/shared/components/ui/button'
 import { modules } from '@/modules'
 
 const publicRoutes = modules.flatMap((m) => ('publicRoutes' in m ? (m.publicRoutes ?? []) : []))
-// links from e-mails must open whether or not someone is signed in
-const ALWAYS_PUBLIC = new Set(['/reset-password', '/verify-email'])
+const ALWAYS_PUBLIC = new Set<string>(publicRoutes.filter((r) => r.alwaysPublic).map((r) => r.path))
 
 function Splash({ message }: { message?: string }) {
   return (

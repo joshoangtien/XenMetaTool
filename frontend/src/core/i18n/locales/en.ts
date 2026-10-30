@@ -86,6 +86,10 @@ const en: CoreMessages = {
       system_role: "System roles can't be deleted or renamed",
       admin_immutable: "The admin role can't be changed",
       role_exists: 'A role with this name already exists',
+      mail_provider: 'The temp-mail service is not responding, try again shortly',
+      mailbox_limit: 'Mailbox limit reached for your plan — delete some or upgrade',
+      bad_local_part: 'Use letters, digits, . _ - only',
+      bad_domain: 'Unknown domain',
       bad_plan: 'Keys can only upgrade to a paid plan',
     },
     status: {

@@ -84,6 +84,10 @@ const vi = {
       system_role: 'Không thể xoá hoặc đổi tên vai trò hệ thống',
       admin_immutable: 'Không thể sửa vai trò admin',
       role_exists: 'Tên vai trò đã tồn tại',
+      mail_provider: 'Dịch vụ email tạm đang không phản hồi, thử lại sau ít phút',
+      mailbox_limit: 'Đã đạt giới hạn số hộp thư của gói — xoá bớt hoặc nâng cấp',
+      bad_local_part: 'Tên chỉ gồm chữ, số, dấu . _ -',
+      bad_domain: 'Tên miền không hợp lệ',
       bad_plan: 'Key chỉ dùng để nâng lên gói trả phí',
     },
     status: {

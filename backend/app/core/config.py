@@ -92,6 +92,13 @@ class Settings(BaseSettings):
     smtp_password: SecretStr = SecretStr("")
     smtp_starttls: bool = True
 
+    # ---- temp mail (modules/mail) ----
+    guerrilla_api_url: str = "https://api.guerrillamail.com/ajax.php"
+    # only if the provider starts requiring it ("Authorization: ApiToken …"); never commit it
+    guerrilla_api_token: SecretStr = SecretStr("")
+    mail_poller: bool = True  # background polling of mailboxes someone is looking at
+    mail_poll_seconds: int = Field(15, ge=5, le=300)
+
     # ---- modules / tasks ----
     disabled_modules: CsvList = Field(default_factory=list)
     task_recover_on_startup: bool = True

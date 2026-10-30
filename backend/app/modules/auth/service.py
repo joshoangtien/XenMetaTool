@@ -27,7 +27,7 @@ SYSTEM_ROLES: dict[str, tuple[str, list[str]]] = {
     ADMIN: ("Full access", ["*"]),
     USER: (
         "Day-to-day operator",
-        ["accounts.read", "accounts.write", "tasks.read", "tasks.run", "tasks.stop", "settings.read"],
+        ["accounts.read", "accounts.write", "tasks.read", "tasks.run", "tasks.stop", "settings.read", "mail.use"],
     ),
     VIEWER: ("Read-only", ["accounts.read", "tasks.read", "settings.read"]),
 }

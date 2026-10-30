@@ -30,6 +30,7 @@ modules/
   system/      health, info, settings, /events (SSE, lọc theo quyền/user)
   auth/        users, roles, sessions, đăng nhập/quên mật khẩu, principal.py (require_permission/feature)
   licenses/    key nâng cấp gói
+  mail/        hộp thư tạm: providers/ (Guerrilla), poller nền, link chia sẻ cho guest
   accounts/    models · schemas · service (nghiệp vụ) · router (HTTP)
   tasks/       models · runner (concurrency, log, events) · jobs · router
 migrations/    Alembic (render_as_batch để chạy được trên SQLite)

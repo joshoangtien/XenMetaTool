@@ -22,15 +22,18 @@ class Plan:
 FREE = "free"
 
 PLANS: dict[str, Plan] = {
-    "free": Plan("free", 0, frozenset(), {"bulk_actions": 50, "max_concurrency": 2}),
+    "free": Plan("free", 0, frozenset(), {"bulk_actions": 50, "max_concurrency": 2, "mailboxes": 10}),
     "pro": Plan(
-        "pro", 10, frozenset({"accounts.bulk", "tasks.priority"}), {"bulk_actions": 1000, "max_concurrency": 8}
+        "pro",
+        10,
+        frozenset({"accounts.bulk", "tasks.priority"}),
+        {"bulk_actions": 1000, "max_concurrency": 8, "mailboxes": 200},
     ),
     "business": Plan(
         "business",
         20,
         frozenset({"accounts.bulk", "tasks.priority", "audit.export"}),
-        {"bulk_actions": None, "max_concurrency": None},
+        {"bulk_actions": None, "max_concurrency": None, "mailboxes": None},
     ),
 }
 

@@ -155,7 +155,20 @@ uv run --project backend python -m app.cli generate-keys --plan pro --days 30 --
 
 ---
 
-## 5. Bảo mật: những gì đã có
+## 5. Hộp thư tạm (temp mail)
+
+Màn hình **Hộp thư tạm** (quyền `mail.use`, mặc định có ở role `user`) dùng API công khai của Guerrilla Mail:
+
+- **Tạo địa chỉ:** lần đầu mở trang, app tự sinh một địa chỉ. Người dùng có thể tạo thêm, tự đặt tên trước @, chọn tên miền (mọi tên miền của Guerrilla đều về cùng một hộp thư), và thêm ghi chú. Danh sách địa chỉ đã tạo được lưu lại. Gói free lưu tối đa 10 địa chỉ, pro 200.
+- **Nhận thư realtime:** backend lưu phiên Guerrilla (`sid_token`, mã hoá trong DB). Poller nền kiểm tra các hộp thư đang có người xem rồi đẩy event `mail.message` cho chủ hộp thư. Bấm Refresh hoặc bật "Tự làm mới" để kiểm tra ngay.
+- **Thư được cache vào DB,** kể cả nội dung, nên vẫn đọc được sau khi Guerrilla xoá (khoảng 1 giờ). Thư xác minh được nhận diện tự động và tách mã OTP để sao chép nhanh.
+- **Chia sẻ cho guest:** nút QR tạo link `…/#/shared?k=<key>`. Key ngẫu nhiên 256 bit, DB chỉ lưu hash, và có thể đổi hoặc tắt link bất cứ lúc nào. Người có link chỉ đọc được: không thấy ghi chú, không đổi được trạng thái đã đọc hay gắn sao. Key gửi qua header `X-Share-Key`, không nằm trong URL của request nên không lọt vào log của server.
+- **Hiển thị an toàn:** HTML của email hiển thị trong `<iframe sandbox="">` (không chạy script, không cùng origin, không submit form), kèm CSP chặn mọi tài nguyên bên ngoài, nên pixel theo dõi không tải được.
+- **Bảo vệ provider:** Refresh có rate limit theo người dùng và theo IP của guest; poller nền bỏ qua hộp thư vừa được kiểm tra trong 5 giây trước đó.
+
+Muốn thêm nhà cung cấp khác: viết một class theo `MailProvider` trong `backend/app/modules/mail/providers/` rồi đăng ký trong `get_provider`.
+
+## 6. Bảo mật: những gì đã có
 
 | Rủi ro | Biện pháp |
 |---|---|
@@ -174,7 +187,7 @@ uv run --project backend python -m app.cli generate-keys --plan pro --days 30 --
 
 ---
 
-## 6. Kiểm thử và chất lượng code
+## 7. Kiểm thử và chất lượng code
 
 ```bash
 pnpm check            # backend + frontend: lint, typecheck, test
@@ -191,7 +204,7 @@ CI (`.github/workflows/ci.yml`) chạy tất cả các bước trên, kiểm tra
 
 ---
 
-## 7. API
+## 8. API
 
 Mọi route `/api/*` cần `Authorization: Bearer <access token>` (hoặc service token), trừ `/api/health` và các route đăng nhập công khai.
 
@@ -205,6 +218,11 @@ Mọi route `/api/*` cần `Authorization: Bearer <access token>` (hoặc servic
 | … | `/api/users`, `/api/roles`, `/api/permissions` | quản trị người dùng và vai trò |
 | POST | `/api/licenses/redeem` | kích hoạt key nâng cấp |
 | GET/POST | `/api/licenses`, `/api/licenses/{id}/revoke` | tạo, xem, thu hồi key (admin) |
+| GET/POST | `/api/mail/boxes` | hộp thư tạm của tôi / tạo mới `{domain, local_part?}` |
+| PATCH/DELETE | `/api/mail/boxes/{id}` | ghi chú, đổi tên miền / xoá |
+| POST | `/api/mail/boxes/{id}/refresh`, `/share` | kiểm tra thư mới, tạo/đổi link chia sẻ |
+| GET | `/api/mail/boxes/{id}/messages[/{mid}]` | danh sách thư / nội dung (đánh dấu đã đọc) |
+| GET/POST | `/api/mail/shared[/messages[/{mid}]]`, `/api/mail/shared/refresh` | **guest**, chỉ đọc, header `X-Share-Key` |
 | GET | `/api/system/info` | version, env, các module đang bật |
 | GET | `/api/events?topics=task.,accounts.` | **luồng realtime SSE** dùng chung cho toàn UI |
 | GET/PUT | `/api/settings` | cài đặt runtime (chỉ nhận key đã đăng ký) |

@@ -10,8 +10,8 @@ export default defineModule({
     { path: '/login', page: lazy(() => import('./pages/login')) },
     { path: '/register', page: lazy(() => import('./pages/register')) },
     { path: '/forgot-password', page: lazy(() => import('./pages/forgot')) },
-    { path: '/reset-password', page: lazy(() => import('./pages/reset')) },
-    { path: '/verify-email', page: lazy(() => import('./pages/verify')) },
+    { path: '/reset-password', page: lazy(() => import('./pages/reset')), alwaysPublic: true },
+    { path: '/verify-email', page: lazy(() => import('./pages/verify')), alwaysPublic: true },
   ],
 })
 
