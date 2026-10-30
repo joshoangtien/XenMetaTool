@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useTranslation } from 'react-i18next'
-import { Inbox, ListTodo, Plus, Square, Terminal } from 'lucide-react'
+import { Inbox, ListTodo, Plus, RotateCcw, Square, Terminal } from 'lucide-react'
 import { useCan } from '@/core/auth'
 import { cn } from '@/shared/lib/utils'
 import { Button } from '@/shared/components/ui/button'
@@ -11,7 +11,8 @@ import { Tabs, TabsList, TabsTrigger } from '@/shared/components/ui/tabs'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/shared/components/ui/tooltip'
 import { EmptyState, item, PageHeader, ProgressBar } from '@/shared/components'
 import { StatusBadge } from './components/status-badge'
-import { useCreateTask, useStopTask, useTaskLogs, useTasks } from './hooks'
+import { useCreateTask, useRetryTask, useStopTask, useTaskLogs, useTasks } from './hooks'
+import { canRetry, isWaitingToRetry } from './lib'
 import { ACTIVE_STATUSES, type Task } from './types'
 
 const MotionCard = motion.create(Card)
@@ -24,6 +25,7 @@ export default function Tasks() {
   const { data: tasks = [], isPending: loading } = useTasks()
   const create = useCreateTask()
   const stop = useStopTask()
+  const retry = useRetryTask()
   const [selected, setSelected] = useState<string | null>(null)
   const [filter, setFilter] = useState<Filter>('all')
   const logs = useTaskLogs(selected)
@@ -126,6 +128,10 @@ export default function Tasks() {
                             </div>
                             <StatusBadge status={task.status} />
                           </div>
+                          {isWaitingToRetry(task) && (
+                            <div className="relative mt-1 text-[11px] text-warning">{t('tasks.waitingRetry', { next: task.attempt + 1, max: task.max_attempts })}</div>
+                          )}
+                          {task.error && !isWaitingToRetry(task) && <div className="relative mt-1 truncate text-[11px] text-destructive" title={task.error}>{task.error}</div>}
                           <div className="relative mt-3 flex items-center gap-2">
                             <ProgressBar value={task.progress} className="flex-1" />
                             <span className="w-9 text-right text-[11px] text-muted-foreground tabular-nums">{task.progress}%</span>
@@ -158,6 +164,16 @@ export default function Tasks() {
                       </Button>
                     </TooltipTrigger>
                     <TooltipContent>{t('tasks.stop')}</TooltipContent>
+                  </Tooltip>
+                )}
+                {canRetry(current) && can('tasks.run') && (
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <Button size="icon-sm" variant="ghost" onClick={() => retry.mutate(current.id)} disabled={retry.isPending} aria-label={t('tasks.retry')}>
+                        <RotateCcw />
+                      </Button>
+                    </TooltipTrigger>
+                    <TooltipContent>{t('tasks.retry')}</TooltipContent>
                   </Tooltip>
                 )}
               </div>

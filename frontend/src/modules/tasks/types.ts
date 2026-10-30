@@ -5,12 +5,15 @@ export type Task = {
   id: string
   name: string
   job: string
-  params: Record<string, unknown>
   status: TaskStatus
   progress: number
   error: string | null
+  error_category: string | null
   created_at: string
   finished_at: string | null
+  attempt: number
+  max_attempts: number
+  run_after: string | null
 }
 
 export type TaskStats = Record<TaskStatus | 'total', number>

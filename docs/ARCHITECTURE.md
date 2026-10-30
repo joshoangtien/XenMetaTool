@@ -48,6 +48,17 @@ Secret nằm trong bảng `account_credential`, mã hoá từng dòng và không
 
 Import và export nằm ở `accounts/transfer.py` (JSON, CSV). Xuất kèm secret cần quyền `accounts.export_secrets` và được ghi log. Khi nhập, tài khoản trùng được nhận theo nền tảng + email; ô trống nghĩa là "không có giá trị", nên cập nhật không xoá dữ liệu đang có.
 
+### Hàng đợi tác vụ
+
+`runner.submit` chỉ ghi một dòng `pending`; bộ điều phối nhận dòng đó khi `run_after` đã qua, còn slot `concurrency`, các `locks` đang rảnh và `task_group` chưa đầy (`group_concurrency`). Khai báo trong `JobSpec`:
+
+- `resumable=True`: khi backend tắt hoặc chết, tác vụ quay lại hàng đợi thay vì lỗi. Job có thể chạy lại, nên lưu tiến độ bằng `ctx.state` + `ctx.save_state()` và bỏ qua phần đã xong. Nếu chết đúng lúc một phần việc vừa xong mà chưa kịp lưu, phần đó sẽ chạy lại một lần.
+- `max_attempts` + `retry_delay`: tự thử lại khi lỗi tạm thời (`classify`: mạng, timeout, hoặc exception có `transient=True`), mỗi lần chờ gấp đôi. Lỗi khác dừng luôn.
+- `locks`, `group`: hàm nhận params, trả về khóa như `account:<id>` và nhóm như `platform:kiro`.
+- `public=False`: job không được chạy qua `POST /tasks`, phải qua endpoint riêng có kiểm tra quyền.
+
+Thao tác chạy trực tiếp ngoài tác vụ dùng `runner.try_hold` / `runner.release` để giữ cùng khóa.
+
 ### Thêm module backend
 
 1. Tạo `app/modules/<name>/` gồm `models.py`, `schemas.py`, `service.py` và `router.py`. Router dùng prefix `/<name>`.

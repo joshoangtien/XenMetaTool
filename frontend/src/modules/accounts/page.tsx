@@ -23,7 +23,7 @@ import { ExportDialog } from './components/export-dialog'
 import { ImportDialog } from './components/import-dialog'
 import { Pagination } from './components/pagination'
 import { useAccountActions, useAccountCounts, useAccounts, useAccountTransfer, usePlatforms } from './hooks'
-import { actionIcon, actionLabel, platformOf } from './lib'
+import { actionIcon, actionLabel, platformOf, sharedActions } from './lib'
 
 const MotionCard = motion.create(Card)
 
@@ -42,10 +42,11 @@ export default function AccountsPage() {
   const can = useCan()
   const canWrite = can('accounts.write')
   const canDelete = can('accounts.delete')
+  const canSelect = canWrite || canDelete
   const list = useAccounts(tab)
   const { data: counts = {} } = useAccountCounts()
   const { data: platforms = [] } = usePlatforms()
-  const { create, runAction, logout, remove, copyPassword } = useAccountActions()
+  const { create, runAction, bulkAction, logout, remove, copyPassword } = useAccountActions()
   const { exportFile } = useAccountTransfer()
   const accounts = useMemo(() => list.data ?? [], [list.data])
   const loading = list.isPending
@@ -105,6 +106,10 @@ export default function AccountsPage() {
     setConfirm(null)
   }
 
+  const doBulkAction = (action: string) =>
+    bulkAction.mutate({ action, ids: [...selected], language: i18n.language }, { onSuccess: () => setSelected(new Set()) })
+
+  const selectedActions = canWrite ? sharedActions(accounts.filter((a) => selected.has(a.id)), platforms) : []
   const showPlatform = tab === 'all'
 
   return (
@@ -162,7 +167,7 @@ export default function AccountsPage() {
 
         {/* bulk action bar */}
         <AnimatePresence initial={false}>
-          {canDelete && selected.size > 0 && (
+          {canSelect && selected.size > 0 && (
             <motion.div
               initial={{ height: 0, opacity: 0 }}
               animate={{ height: 'auto', opacity: 1 }}
@@ -170,14 +175,26 @@ export default function AccountsPage() {
               transition={{ type: 'spring', stiffness: 420, damping: 36 }}
               className="overflow-hidden border-b bg-primary/5"
             >
-              <div className="flex items-center gap-3 px-4 py-2 text-sm">
+              <div className="flex flex-wrap items-center gap-3 px-4 py-2 text-sm">
                 <span className="font-medium">{t('accounts.selected', { count: selected.size })}</span>
                 <Button size="sm" variant="ghost" onClick={() => setSelected(new Set())} className="text-muted-foreground">
                   <X /> {t('accounts.clearSelection')}
                 </Button>
-                <Button size="sm" variant="destructive" className="ml-auto" onClick={() => setConfirm([...selected])}>
-                  <Trash2 /> {t('accounts.deleteSelected')}
-                </Button>
+                <div className="ml-auto flex flex-wrap gap-2">
+                  {selectedActions.map((action) => {
+                    const Icon = actionIcon(action.id)
+                    return (
+                      <Button key={action.id} size="sm" variant="outline" disabled={bulkAction.isPending} onClick={() => doBulkAction(action.id)}>
+                        <Icon /> {actionLabel(action, i18n.language)}
+                      </Button>
+                    )
+                  })}
+                  {canDelete && (
+                    <Button size="sm" variant="destructive" onClick={() => setConfirm([...selected])}>
+                      <Trash2 /> {t('accounts.deleteSelected')}
+                    </Button>
+                  )}
+                </div>
               </div>
             </motion.div>
           )}
@@ -196,7 +213,7 @@ export default function AccountsPage() {
           <Table>
             <TableHeader className="bg-muted/40">
               <TableRow className="hover:bg-transparent">
-                {canDelete && (
+                {canSelect && (
                   <TableHead className="w-10 pl-4">
                     <Checkbox checked={allChecked ? true : someChecked ? 'indeterminate' : false} onCheckedChange={toggleAll} aria-label={t('accounts.selectAll')} />
                   </TableHead>
@@ -229,7 +246,7 @@ export default function AccountsPage() {
                       data-state={isSel ? 'selected' : undefined}
                       className="border-b transition-colors hover:bg-muted/40 data-[state=selected]:bg-primary/5"
                     >
-                      {canDelete && (
+                      {canSelect && (
                         <TableCell className="pl-4">
                           <Checkbox checked={isSel} onCheckedChange={() => toggle(a.id)} aria-label={a.email} />
                         </TableCell>

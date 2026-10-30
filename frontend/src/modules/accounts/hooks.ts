@@ -47,10 +47,20 @@ export function useAccountActions() {
       toast.success(message || t('accounts.actionDone'))
     },
     onError: (e) => {
+      if (e instanceof ApiError && e.code === 'account_busy') {
+        toast.error(t('accounts.busy'))
+        return
+      }
       // the plugin's own message says what went wrong; the generic text for a 502 wouldn't
       const detail = e instanceof ApiError && e.code === 'platform_action_failed' && typeof e.detail === 'string' ? e.detail : describeError(e)
       toast.error(t('common.error'), { description: detail })
     },
+  })
+
+  const bulkAction = useMutation({
+    mutationFn: accountsApi.bulkAction,
+    onSuccess: ({ tasks, skipped }) => toast.success(t('accounts.bulkStarted', { tasks: tasks.length, skipped })),
+    onError: fail,
   })
 
   const logout = useMutation({
@@ -84,7 +94,7 @@ export function useAccountActions() {
     }
   }
 
-  return { create, runAction, logout, remove, copyPassword }
+  return { create, runAction, bulkAction, logout, remove, copyPassword }
 }
 
 /** Import and export. The file's content stays in the dialog, never in the query cache. */

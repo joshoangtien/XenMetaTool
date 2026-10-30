@@ -11,6 +11,11 @@ export function mergeLines(current: LogLine[], incoming: LogLine[]): LogLine[] {
   return [...bySeq.values()].sort((a, b) => a.seq - b.seq)
 }
 
+/** Failed before and queued again by itself: `pending` alone would read as "hasn't started". */
+export const isWaitingToRetry = (t: Pick<Task, 'status' | 'attempt'>) => t.status === 'pending' && t.attempt > 0
+
+export const canRetry = (t: Pick<Task, 'status'>) => t.status === 'failed' || t.status === 'stopped'
+
 /** Insert or replace a task in a newest-first list. */
 export function upsertTask(list: Task[] | undefined, task: Task): Task[] {
   if (!list) return [task]

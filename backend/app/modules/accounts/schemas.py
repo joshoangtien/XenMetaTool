@@ -138,6 +138,16 @@ class PlatformOut(BaseModel):
         )
 
 
+class BulkActionIn(BaseModel):
+    ids: list[str] = Field(min_length=1, max_length=10_000)
+    language: str = Field(default="en", max_length=16)  # names the tasks
+
+
+class BulkActionOut(BaseModel):
+    tasks: list[dict]
+    skipped: int  # selected accounts whose platform has no such action
+
+
 class ActionResultOut(BaseModel):
     account: AccountOut
     message: str

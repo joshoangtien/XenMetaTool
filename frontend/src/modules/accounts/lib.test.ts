@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { actionLabel, exportFileName, fileFormatOf, hash, importWrites, pageNumbers, platformOf } from './lib'
+import { actionLabel, exportFileName, fileFormatOf, hash, importWrites, pageNumbers, platformOf, sharedActions } from './lib'
 
 describe('pageNumbers', () => {
   it('lists every page when there are few', () => {
@@ -46,6 +46,22 @@ describe('transfer helpers', () => {
   it('counts duplicates as writes only when updating', () => {
     expect(importWrites({ new: 3, duplicates: 2 }, 'skip')).toBe(3)
     expect(importWrites({ new: 3, duplicates: 2 }, 'update')).toBe(5)
+  })
+})
+
+describe('sharedActions', () => {
+  const check = { id: 'check', labels: { en: 'Check' } }
+  const refresh = { id: 'refresh_token', labels: { en: 'Refresh' } }
+  const platform = (key: string, actions: (typeof check)[]) => ({ key, label: key, color: '', url: '', billing_url: '', credentials: [], actions })
+  const platforms = [platform('a', [check]), platform('b', [check, refresh]), platform('c', [])]
+
+  it('merges the actions of the selected platforms, once each', () => {
+    expect(sharedActions([{ platform: 'a' }, { platform: 'b' }], platforms)).toEqual([check, refresh])
+  })
+
+  it('offers nothing for platforms without actions, or none selected', () => {
+    expect(sharedActions([{ platform: 'c' }], platforms)).toEqual([])
+    expect(sharedActions([], platforms)).toEqual([])
   })
 })
 
