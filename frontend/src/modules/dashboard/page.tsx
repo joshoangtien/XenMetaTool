@@ -2,6 +2,7 @@ import { Link } from 'react-router'
 import { motion } from 'motion/react'
 import { useTranslation } from 'react-i18next'
 import { Activity, ArrowUpRight, CheckCircle2, Inbox, Layers, Plus, XCircle, type LucideIcon } from 'lucide-react'
+import { useCan } from '@/core/auth'
 import { cn } from '@/shared/lib/utils'
 import { dateTime } from '@/shared/lib/format'
 import { StatusBadge, useCreateTask, useTasks, useTaskStats } from '@/modules/tasks'
@@ -78,6 +79,7 @@ export default function Dashboard() {
   const { data: tasks = [], isPending: tasksLoading } = useTasks()
   const { data: stats, isPending: loading } = useTaskStats()
   const create = useCreateTask()
+  const can = useCan()
 
   const count = (s: 'total' | 'running' | 'done' | 'failed') => stats?.[s] ?? 0
   const finished = count('done') + count('failed')
@@ -89,9 +91,11 @@ export default function Dashboard() {
         title={t('dashboard.greeting')}
         description={t('dashboard.subtitle')}
         actions={
-          <Button onClick={() => create.mutate()} disabled={create.isPending} className="rounded-xl shadow-md shadow-primary/25">
-            <Plus /> {t('tasks.create')}
-          </Button>
+          can('tasks.run') && (
+            <Button onClick={() => create.mutate()} disabled={create.isPending} className="rounded-xl shadow-md shadow-primary/25">
+              <Plus /> {t('tasks.create')}
+            </Button>
+          )
         }
       />
 

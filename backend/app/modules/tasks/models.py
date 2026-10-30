@@ -16,6 +16,7 @@ class Task(SQLModel, table=True):
     status: str = Field(default="pending", index=True)  # pending | running | done | failed | stopped
     progress: int = 0
     error: str | None = Field(default=None, max_length=2000)
+    created_by: str | None = Field(default=None, max_length=32, index=True)  # user id (or "service")
     created_at: datetime = Field(default_factory=utcnow, sa_type=UTCDateTime, index=True)
     finished_at: datetime | None = Field(default=None, sa_type=UTCDateTime)
 

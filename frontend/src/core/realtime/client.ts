@@ -87,7 +87,7 @@ export class RealtimeClient {
 
     try {
       const res = await apiFetch('/events', { signal: controller.signal, headers: { Accept: 'text/event-stream' } })
-      if (res.status === 401) authFailed = true
+      if (res.status === 401) authFailed = true // apiFetch already tried to refresh
       if (!res.ok || !res.body) throw new Error(`events: HTTP ${res.status}`)
       this.retry = 0
       this.setStatus('open')

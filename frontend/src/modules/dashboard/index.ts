@@ -7,6 +7,7 @@ export default defineModule({
   id: 'dashboard',
   path: '/',
   page: lazy(() => import('./page')),
+  permission: 'tasks.read',
   nav: { group: 'workspace', icon: LayoutDashboard, order: 10 },
   i18n,
   backend: 'tasks',

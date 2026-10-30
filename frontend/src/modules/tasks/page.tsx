@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useTranslation } from 'react-i18next'
 import { Inbox, ListTodo, Plus, Square, Terminal } from 'lucide-react'
+import { useCan } from '@/core/auth'
 import { cn } from '@/shared/lib/utils'
 import { Button } from '@/shared/components/ui/button'
 import { Card } from '@/shared/components/ui/card'
@@ -35,6 +36,7 @@ export default function Tasks() {
   const visible = tasks.filter((x) => matches(x, filter))
   const current = tasks.find((x) => x.id === selected)
 
+  const can = useCan()
   const onCreate = () => create.mutate(undefined, { onSuccess: (task) => setSelected(task.id) })
 
   return (
@@ -43,9 +45,11 @@ export default function Tasks() {
         title={t('tasks.title')}
         description={t('tasks.subtitle')}
         actions={
-          <Button onClick={onCreate} disabled={create.isPending} className="rounded-xl shadow-md shadow-primary/25">
-            <Plus /> {t('tasks.create')}
-          </Button>
+          can('tasks.run') && (
+            <Button onClick={onCreate} disabled={create.isPending} className="rounded-xl shadow-md shadow-primary/25">
+              <Plus /> {t('tasks.create')}
+            </Button>
+          )
         }
       />
 
@@ -80,9 +84,11 @@ export default function Tasks() {
                 title={t('tasks.empty')}
                 hint={t('tasks.emptyHint')}
                 action={
+                  can('tasks.run') && (
                   <Button size="sm" variant="outline" onClick={onCreate}>
                     <Plus /> {t('tasks.create')}
                   </Button>
+                  )
                 }
               />
             ) : (
@@ -143,7 +149,7 @@ export default function Tasks() {
             {current && (
               <div className="ml-auto flex items-center gap-2">
                 <StatusBadge status={current.status} />
-                {ACTIVE_STATUSES.includes(current.status) && (
+                {ACTIVE_STATUSES.includes(current.status) && can('tasks.stop') && (
                   <Tooltip>
                     <TooltipTrigger asChild>
                       <Button size="icon-sm" variant="ghost" className="text-destructive hover:bg-destructive/10 hover:text-destructive" onClick={() => stop.mutate(current.id)}

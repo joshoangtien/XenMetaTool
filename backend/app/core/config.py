@@ -4,7 +4,7 @@ Values come from (highest priority first): process env → `.env.{XENMETA_ENV}` 
 Every variable is prefixed `XENMETA_` (e.g. `XENMETA_DATABASE_URL`). See `backend/.env.example`.
 
 Environments:
-- local       developer machine / desktop app. SQLite by default, auth optional, secret key auto-generated.
+- local       developer machine / desktop app. SQLite by default, console mailer, secret key auto-generated.
 - test        pytest. Isolated temp database.
 - production  server or packaged desktop release. Fails fast on missing or unsafe secrets.
 """
@@ -53,7 +53,8 @@ class Settings(BaseSettings):
     redis_url: str = ""
 
     # ---- security ----
-    # Bearer token required on every /api route except /api/health. Empty disables auth (local only).
+    # Optional service token for automation (scripts, CI): acts as a superuser. Empty → disabled.
+    # Users authenticate with email + password sessions; the UI never uses this token.
     api_token: SecretStr = SecretStr("")
     # Fernet key that encrypts account secrets at rest. Either inline, or a file (Docker secret, desktop app-data).
     secret_key: SecretStr = SecretStr("")
@@ -66,6 +67,30 @@ class Settings(BaseSettings):
     )
     # Host header allow-list — blocks DNS-rebinding attacks against the localhost API.
     allowed_hosts: CsvList = Field(default_factory=lambda: ["127.0.0.1", "localhost"])
+
+    # ---- users & sessions ----
+    access_token_minutes: int = Field(15, ge=1, le=60)
+    refresh_token_days: int = Field(30, ge=1, le=365)  # "remember me"
+    session_hours: int = Field(12, ge=1, le=72)  # without "remember me"
+    # None → true outside production. The desktop release sets it so its single user becomes admin.
+    first_user_admin: bool | None = None
+    # this email always gets the admin role on registration (server bootstrap)
+    bootstrap_admin_email: str = ""
+    require_email_verification: bool = False
+    # None → Secure cookies in production (needs HTTPS)
+    cookie_secure: bool | None = None
+    # base URL of the UI, used in e-mail links
+    public_url: str = "http://localhost:5173"
+
+    # ---- e-mail ----
+    # console: printed to the log (local only) · smtp · disabled: no mail (forgot-password unavailable)
+    mail_backend: Literal["console", "smtp", "disabled", "memory"] = "console"
+    mail_from: str = "XenMetaTool <no-reply@localhost>"
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_user: str = ""
+    smtp_password: SecretStr = SecretStr("")
+    smtp_starttls: bool = True
 
     # ---- modules / tasks ----
     disabled_modules: CsvList = Field(default_factory=list)
@@ -81,8 +106,20 @@ class Settings(BaseSettings):
         return self.env == "production"
 
     @property
-    def auth_enabled(self) -> bool:
+    def service_token_enabled(self) -> bool:
         return bool(self.api_token.get_secret_value())
+
+    @property
+    def resolved_first_user_admin(self) -> bool:
+        return self.first_user_admin if self.first_user_admin is not None else not self.is_production
+
+    @property
+    def resolved_cookie_secure(self) -> bool:
+        return self.cookie_secure if self.cookie_secure is not None else self.is_production
+
+    @property
+    def mail_enabled(self) -> bool:
+        return self.mail_backend != "disabled"
 
     @property
     def resolved_secret_key_file(self) -> Path:
@@ -101,8 +138,12 @@ class Settings(BaseSettings):
         if not self.is_production:
             return self
         problems = []
-        if len(self.api_token.get_secret_value()) < 32:
-            problems.append("XENMETA_API_TOKEN must be set (>= 32 chars)")
+        if self.service_token_enabled and len(self.api_token.get_secret_value()) < 32:
+            problems.append("XENMETA_API_TOKEN must be >= 32 chars (or empty to disable the service token)")
+        if self.mail_backend in ("console", "memory"):
+            problems.append("XENMETA_MAIL_BACKEND must be 'smtp' or 'disabled' in production")
+        if self.mail_backend == "smtp" and not self.smtp_host:
+            problems.append("XENMETA_SMTP_HOST is required when XENMETA_MAIL_BACKEND=smtp")
         if not (
             self.secret_key.get_secret_value() or self.resolved_secret_key_file.exists() or self.secret_key_autogen
         ):

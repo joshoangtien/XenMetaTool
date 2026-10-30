@@ -3,17 +3,27 @@ from pydantic import ValidationError
 
 from app.core.config import Settings
 
+SAFE = {"env": "production", "mail_backend": "disabled", "secret_key": "k"}
 
-def test_production_requires_secrets(tmp_path):
+
+def test_production_requires_secret_key_and_real_mail(tmp_path):
     with pytest.raises(ValidationError) as e:
-        Settings(env="production", api_token="", secret_key="", data_dir=tmp_path)
-    assert "XENMETA_API_TOKEN" in str(e.value) and "XENMETA_SECRET_KEY" in str(e.value)
+        Settings(env="production", secret_key="", data_dir=tmp_path, mail_backend="console")
+    assert "XENMETA_SECRET_KEY" in str(e.value) and "XENMETA_MAIL_BACKEND" in str(e.value)
 
 
-def test_production_rejects_wildcards_and_debug():
+def test_production_service_token_optional_but_long():
+    assert Settings(**SAFE, api_token="").is_production
     with pytest.raises(ValidationError) as e:
-        Settings(env="production", api_token="x" * 40, secret_key="k", cors_origins="*", log_level="DEBUG")
-    assert "CORS" in str(e.value) and "DEBUG" in str(e.value)
+        Settings(**SAFE, api_token="short")
+    assert "XENMETA_API_TOKEN" in str(e.value)
+
+
+def test_production_rejects_wildcards_debug_and_smtp_without_host():
+    with pytest.raises(ValidationError) as e:
+        Settings(**{**SAFE, "mail_backend": "smtp"}, cors_origins="*", log_level="DEBUG")
+    msg = str(e.value)
+    assert "CORS" in msg and "DEBUG" in msg and "SMTP_HOST" in msg
 
 
 def test_csv_lists_and_default_sqlite(tmp_path):
@@ -22,10 +32,18 @@ def test_csv_lists_and_default_sqlite(tmp_path):
     assert s.resolved_database_url == f"sqlite:///{tmp_path / 'xenmeta.db'}"
 
 
+def test_env_dependent_defaults():
+    local = Settings(env="local")
+    prod = Settings(**SAFE)
+    assert local.resolved_first_user_admin and not prod.resolved_first_user_admin
+    assert not local.resolved_cookie_secure and prod.resolved_cookie_secure
+
+
 def test_production_accepts_key_file_or_desktop_autogen(tmp_path):
     key_file = tmp_path / "k"
     key_file.write_text("x")
-    assert Settings(env="production", api_token="x" * 40, secret_key_file=key_file).is_production
-    s = Settings(env="production", api_token="x" * 40, data_dir=tmp_path / "d", secret_key_autogen=True)
+    base = {"env": "production", "mail_backend": "disabled"}
+    assert Settings(**base, secret_key_file=key_file).is_production
+    s = Settings(**base, data_dir=tmp_path / "d", secret_key_autogen=True)
     assert s.can_autogen_secret
-    assert not Settings(env="production", api_token="x" * 40, secret_key="k").can_autogen_secret
+    assert not Settings(**base, secret_key="k").can_autogen_secret

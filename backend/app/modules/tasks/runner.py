@@ -160,13 +160,13 @@ class TaskRunner:
 
     # ---- public API ----
 
-    def submit(self, job: str, name: str, params: dict | None = None) -> Task:
+    def submit(self, job: str, name: str, params: dict | None = None, created_by: str | None = None) -> Task:
         spec = self.jobs.get(job)
         if spec is None:
             raise KeyError(job)
         parsed = spec.params.model_validate(params or {}) if spec.params else (params or {})
         stored = parsed.model_dump(mode="json") if isinstance(parsed, BaseModel) else parsed
-        task = Task(id=new_id(), name=name, job=job, params=stored)
+        task = Task(id=new_id(), name=name, job=job, params=stored, created_by=created_by)
         with session_scope() as s:
             s.add(task)
             s.commit()
@@ -183,7 +183,9 @@ class TaskRunner:
             self._update(task.id, status="running")
             await spec.run(JobContext(self, task, params))
             self._update(task.id, status="done", progress=100, finished_at=utcnow())
-            notify(task.name, "Task completed", level="success", code="task_done", task_id=task.id)
+            notify(
+                task.name, "Task completed", level="success", code="task_done", task_id=task.id, user=task.created_by
+            )
         except asyncio.CancelledError:
             self._log(task.id, "Task stopped")
             self._update(task.id, status="stopped", finished_at=utcnow())
@@ -191,7 +193,7 @@ class TaskRunner:
             log.exception("task %s failed", task.id)
             self._log(task.id, f"ERROR: {e}")
             self._update(task.id, status="failed", error=str(e)[:2000], finished_at=utcnow())
-            notify(task.name, str(e)[:200], level="error", task_id=task.id)
+            notify(task.name, str(e)[:200], level="error", task_id=task.id, user=task.created_by)
         finally:
             if acquired:
                 await self._limiter.release()

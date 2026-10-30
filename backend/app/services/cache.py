@@ -21,6 +21,10 @@ class Cache:
     def delete(self, *keys: str) -> None:
         raise NotImplementedError
 
+    def incr(self, key: str, ttl: float) -> int:
+        """Atomically increment a counter; the TTL starts with the first hit (fixed window)."""
+        raise NotImplementedError
+
     def get_or_set(self, key: str, factory: Callable[[], T], ttl: float) -> T:
         hit = self.get(key)
         if hit is not None:
@@ -55,6 +59,17 @@ class MemoryCache(Cache):
             for k in keys:
                 self._data.pop(k, None)
 
+    def incr(self, key: str, ttl: float) -> int:
+        with self._lock:
+            now = time.monotonic()
+            item = self._data.get(key)
+            if item is None or item[0] < now:
+                count, expires = 1, now + ttl
+            else:
+                count, expires = int(item[1]) + 1, item[0]
+            self._data[key] = (expires, str(count))
+            return count
+
 
 class RedisCache(Cache):
     def __init__(self, url: str) -> None:
@@ -72,6 +87,13 @@ class RedisCache(Cache):
     def delete(self, *keys: str) -> None:
         if keys:
             self._r.delete(*(PREFIX + k for k in keys))
+
+    def incr(self, key: str, ttl: float) -> int:
+        k = PREFIX + key
+        pipe = self._r.pipeline()
+        pipe.incr(k)
+        pipe.expire(k, int(ttl) or 1, nx=True)
+        return int(pipe.execute()[0])
 
 
 cache: Cache = MemoryCache()

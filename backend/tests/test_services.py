@@ -46,3 +46,19 @@ def test_memory_cache_ttl():
     assert c.get_or_set("k", lambda: calls.append(1) or 5, ttl=10) == 5
     assert c.get_or_set("k", lambda: calls.append(1) or 6, ttl=10) == 5
     assert len(calls) == 1
+
+
+def test_event_visibility_per_user_and_permission():
+    from app.core import permissions
+    from app.modules.auth.principal import Principal
+    from app.modules.system.router import visible_to
+    from app.services.events import Event
+
+    permissions.register({}, {"accounts.": "accounts.read"})
+    viewer = Principal(user_id="u1", email="", name="", grants=["accounts.read"], plan="free")
+    nobody = Principal(user_id="u2", email="", name="", grants=[], plan="free")
+    assert visible_to(Event("accounts.changed"), viewer)
+    assert not visible_to(Event("accounts.changed"), nobody)
+    assert visible_to(Event("notification", user="u2"), nobody)
+    assert not visible_to(Event("notification", user="u2"), viewer)
+    assert "user" not in Event("x", user="u1").json()  # target never leaks to clients

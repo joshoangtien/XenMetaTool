@@ -3,11 +3,13 @@ import { RealtimeClient, type RealtimeEvent, type RealtimeStatus } from './clien
 
 const Ctx = createContext<RealtimeClient | null>(null)
 
-export function RealtimeProvider({ client, children }: { client: RealtimeClient; children: ReactNode }) {
+/** `enabled`: connect only while signed in — the stream needs a session. */
+export function RealtimeProvider({ client, enabled = true, children }: { client: RealtimeClient; enabled?: boolean; children: ReactNode }) {
   useEffect(() => {
+    if (!enabled) return
     client.start()
     return () => client.stop()
-  }, [client])
+  }, [client, enabled])
   return <Ctx.Provider value={client}>{children}</Ctx.Provider>
 }
 

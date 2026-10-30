@@ -7,12 +7,14 @@ from fastapi.middleware.cors import CORSMiddleware
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from app import __version__
+from app.core import permissions
 from app.core.config import Settings, get_settings
+from app.core.errors import AppError, app_error_handler
 from app.core.logging import setup_logging
 from app.core.middleware import SecurityHeadersMiddleware
-from app.core.security import require_auth
 from app.db.migrate import migrate
 from app.modules import load_modules
+from app.modules.auth.principal import get_principal
 from app.modules.system import registry as settings_registry
 from app.modules.tasks.runner import runner
 from app.services import cache, events
@@ -27,6 +29,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     for m in modules:
         settings_registry.register(m.settings)
+        permissions.register(m.permissions, m.event_permissions)
         for name, spec in m.jobs.items():
             if name not in runner.jobs:
                 runner.register(name, spec)
@@ -40,8 +43,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         for m in modules:
             if m.on_startup:
                 await m.on_startup()
-        if not settings.auth_enabled:
-            log.warning("API auth is DISABLED (XENMETA_API_TOKEN empty) — local use only")
+        if settings.service_token_enabled:
+            log.warning("Service token (XENMETA_API_TOKEN) is enabled — it has full access")
         log.info("XenMetaTool %s started (env=%s, modules=%s)", __version__, settings.env, [m.name for m in modules])
         yield
         for m in reversed(modules):
@@ -59,6 +62,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         openapi_url=None if settings.is_production else "/openapi.json",
     )
     app.state.modules = [m.name for m in modules]
+    app.add_exception_handler(AppError, app_error_handler)
 
     # outermost first: host check → CORS → security headers
     app.add_middleware(SecurityHeadersMiddleware)
@@ -66,7 +70,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         CORSMiddleware,
         allow_origins=settings.cors_origins,
         allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
-        allow_headers=["Authorization", "Content-Type"],
+        allow_headers=["Authorization", "Content-Type", "X-XM-Client"],
+        allow_credentials=True,  # the refresh-token cookie (path /api/auth, SameSite=Strict, httpOnly)
     )
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=settings.allowed_hosts)
 
@@ -74,7 +79,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if m.public_router:
             app.include_router(m.public_router, prefix="/api")
         if m.router:
-            app.include_router(m.router, prefix="/api", dependencies=[Depends(require_auth)])
+            # every non-public route needs a signed-in user (or the service token); routes add permissions
+            app.include_router(m.router, prefix="/api", dependencies=[Depends(get_principal)])
     return app
 
 

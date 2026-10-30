@@ -27,6 +27,7 @@ export default tseslint.config(
       'react-refresh/only-export-components': ['warn', { allowConstantExport: true }],
       '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_', varsIgnorePattern: '^_' }],
       '@typescript-eslint/no-explicit-any': 'error',
+      'jsx-a11y/label-has-associated-control': ['error', { controlComponents: ['Checkbox', 'Input', 'Switch'], depth: 3 }],
 
       // ---- security ----
       'no-eval': 'error',

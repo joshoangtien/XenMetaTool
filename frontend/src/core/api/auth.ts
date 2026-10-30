@@ -1,53 +1,48 @@
 import { env } from '@/core/env'
-import { getBackendConfig } from '@/core/platform'
+import { getBackendConfig, isTauri } from '@/core/platform'
 
 /**
- * Where the API lives and which bearer token to send.
- *  - Tauri:   both come from the shell (`backend_config` command), token rotates every launch.
- *  - Browser: same-origin by default; token entered by the user, kept in sessionStorage
- *             (cleared when the tab closes — never localStorage).
+ * Where the API lives and the current access token.
+ *  - The access token is kept in memory only (never storage) and is short-lived (15 min).
+ *  - Browser: the refresh token is an httpOnly cookie the page can't read.
+ *  - Desktop release: the webview is cross-origin to the backend, so cookies don't apply; the refresh
+ *    token stays in memory too (sign in again after restarting the app).
  */
-const STORAGE_KEY = 'xenmeta.token'
-
 let baseUrl = env.apiUrl
-let token = readStored() || env.devToken
+let accessToken = ''
 let ready: Promise<void> | null = null
+let refreshHandler: (() => Promise<boolean>) | null = null
 const listeners = new Set<() => void>()
 
-function readStored() {
-  try {
-    return sessionStorage.getItem(STORAGE_KEY) ?? ''
-  } catch {
-    return ''
-  }
-}
+/** Tokens travel in JSON on the desktop release, as an httpOnly cookie everywhere else. */
+export const refreshTransport: 'cookie' | 'body' = isTauri && !env.isDev ? 'body' : 'cookie'
 
 export function initAuth(): Promise<void> {
   ready ??= getBackendConfig().then((cfg) => {
-    if (!cfg) return
     // dev: the page comes from Vite, which proxies /api — keep same-origin
-    if (!env.isDev) baseUrl = cfg.url
-    token = cfg.token
+    if (cfg && !env.isDev) baseUrl = cfg.url
   })
   return ready
 }
 
 export const getBaseUrl = () => baseUrl
-export const getToken = () => token
+export const getAccessToken = () => accessToken
 
-export function setToken(value: string) {
-  token = value.trim()
-  try {
-    if (token) sessionStorage.setItem(STORAGE_KEY, token)
-    else sessionStorage.removeItem(STORAGE_KEY)
-  } catch {
-    /* storage unavailable — keep in memory */
-  }
+export function setAccessToken(value: string) {
+  if (value === accessToken) return
+  accessToken = value
   listeners.forEach((l) => l())
 }
 
-/** Fires when the token changes (e.g. user entered a new one) so streams can reconnect. */
+/** Fires when the access token changes (sign-in, refresh, sign-out) so streams can reconnect. */
 export function onTokenChange(cb: () => void) {
   listeners.add(cb)
   return () => void listeners.delete(cb)
 }
+
+/** The session layer registers how to refresh; the HTTP client calls it on a 401. */
+export function setRefreshHandler(fn: (() => Promise<boolean>) | null) {
+  refreshHandler = fn
+}
+
+export const tryRefresh = () => (refreshHandler ? refreshHandler() : Promise.resolve(false))
