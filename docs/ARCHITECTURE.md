@@ -46,6 +46,8 @@ Nền tảng là plugin trong `app/modules/accounts/platforms/`. Tab, form thêm
 
 Secret nằm trong bảng `account_credential`, mã hoá từng dòng và không bao giờ trả về trong danh sách. Plugin chỉ dùng cách đăng nhập và API chính thức của nền tảng.
 
+Import và export nằm ở `accounts/transfer.py` (JSON, CSV). Xuất kèm secret cần quyền `accounts.export_secrets` và được ghi log. Khi nhập, tài khoản trùng được nhận theo nền tảng + email; ô trống nghĩa là "không có giá trị", nên cập nhật không xoá dữ liệu đang có.
+
 ### Thêm module backend
 
 1. Tạo `app/modules/<name>/` gồm `models.py`, `schemas.py`, `service.py` và `router.py`. Router dùng prefix `/<name>`.

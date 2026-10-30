@@ -1,0 +1,115 @@
+"""Account files: JSON and CSV, both ways. Pure conversion — nothing here touches the database."""
+
+import csv
+import io
+import json
+from dataclasses import dataclass, field
+from typing import Any
+
+from app.core.errors import AppError
+from app.modules.accounts.models import Account
+from app.modules.accounts.platforms import CREDENTIAL_KINDS
+
+FIELDS = (
+    "platform",
+    "email",
+    "plan",
+    "state",
+    "usage",
+    "lifecycle",
+    "used_since",
+    "synced_at",
+    "validity",
+    "expires_at",
+    "checked_at",
+    "check_error",
+)
+REQUIRED_COLUMNS = {"platform", "email"}
+FORMULA_START = ("=", "+", "-", "@", "\t", "\r")
+
+
+def to_row(a: Account, credentials: dict[str, str] | None = None) -> dict[str, Any]:
+    row = a.model_dump(mode="json", include=set(FIELDS))
+    if credentials is not None:
+        row["credentials"] = credentials
+    return row
+
+
+# ---- writing ----
+
+
+def dump_json(rows: list[dict[str, Any]]) -> bytes:
+    return json.dumps({"version": 1, "accounts": rows}, ensure_ascii=False, indent=2).encode()
+
+
+def _guard(value: Any) -> Any:
+    """Spreadsheets run a cell starting with `=` as a formula: an apostrophe keeps it text. `_unguard` undoes it."""
+    if isinstance(value, str) and value.startswith((*FORMULA_START, "'")):
+        return f"'{value}"
+    return value
+
+
+def _unguard(value: str) -> str:
+    return value[1:] if value.startswith("'") and value[1:].startswith((*FORMULA_START, "'")) else value
+
+
+def dump_csv(rows: list[dict[str, Any]], with_secrets: bool) -> bytes:
+    kinds = CREDENTIAL_KINDS if with_secrets else ()
+    out = io.StringIO(newline="")
+    writer = csv.DictWriter(out, fieldnames=[*FIELDS, *kinds])
+    writer.writeheader()
+    for row in rows:
+        secrets = row.get("credentials", {})
+        cells = {**{k: row[k] for k in FIELDS}, **{k: secrets.get(k) for k in kinds}}
+        writer.writerow({k: _guard(v) for k, v in cells.items()})
+    return out.getvalue().encode("utf-8-sig")  # the BOM makes Excel read it as UTF-8
+
+
+# ---- reading ----
+
+
+@dataclass
+class ParsedFile:
+    rows: list[tuple[int, dict[str, Any]]]  # (line in a CSV / position in a JSON list, raw values)
+    ignored_columns: list[str] = field(default_factory=list)
+
+
+def _bad_file(detail: str) -> AppError:
+    return AppError(422, detail, "invalid_import_file")
+
+
+def _parse_json(content: str) -> ParsedFile:
+    try:
+        data = json.loads(content)
+    except ValueError as e:
+        raise _bad_file("This is not a valid JSON file") from e
+    items = data.get("accounts") if isinstance(data, dict) else data
+    if not isinstance(items, list):
+        raise _bad_file('Expected a list of accounts, or an object with an "accounts" list')
+    known = {*FIELDS, "credentials"}
+    ignored = {k for item in items if isinstance(item, dict) for k in item} - known
+    # a row that isn't an object is reported by validation like any other bad row
+    rows = [(i, item if isinstance(item, dict) else {"_": item}) for i, item in enumerate(items, start=1)]
+    return ParsedFile(rows, sorted(ignored))
+
+
+def _parse_csv(content: str) -> ParsedFile:
+    reader = csv.DictReader(io.StringIO(content, newline=""))
+    try:
+        columns = [c.strip() for c in reader.fieldnames or []]
+        if not REQUIRED_COLUMNS <= set(columns):
+            raise _bad_file("The first line must name the columns, including platform and email")
+        reader.fieldnames = columns
+        rows = []
+        for raw in reader:
+            # a blank cell means "not given", so an update never wipes a value
+            cells = {k: _unguard(v) for k, v in raw.items() if k in columns and isinstance(v, str) and v != ""}
+            credentials = {k: cells.pop(k) for k in CREDENTIAL_KINDS if k in cells}
+            rows.append((reader.line_num, {**cells, "credentials": credentials} if credentials else cells))
+    except csv.Error as e:
+        raise _bad_file("This CSV file could not be read") from e
+    return ParsedFile(rows, sorted(set(columns) - {*FIELDS, *CREDENTIAL_KINDS}))
+
+
+def parse(content: str, fmt: str) -> ParsedFile:
+    return _parse_json(content) if fmt == "json" else _parse_csv(content)

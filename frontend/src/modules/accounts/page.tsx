@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useTranslation } from 'react-i18next'
-import { AppWindowMac, CreditCard, Loader2, LogOut, Plus, RefreshCw, Search, Trash2, UsersRound, X } from 'lucide-react'
+import { AppWindowMac, CreditCard, Download, Loader2, LogOut, Plus, RefreshCw, Search, Trash2, Upload, UsersRound, X } from 'lucide-react'
 import { useCan } from '@/core/auth'
 import { openExternal } from '@/core/platform'
 import { cn } from '@/shared/lib/utils'
@@ -19,8 +19,10 @@ import { EmptyState, item, PageHeader } from '@/shared/components'
 import { AccountCell, ActionButton, LifecycleBadge, PasswordCell, PlanBadge, StateBadge, UsageBar, ValidityBadge } from './components/cells'
 import { AddDialog } from './components/add-dialog'
 import { DeleteDialog } from './components/delete-dialog'
+import { ExportDialog } from './components/export-dialog'
+import { ImportDialog } from './components/import-dialog'
 import { Pagination } from './components/pagination'
-import { useAccountActions, useAccountCounts, useAccounts, usePlatforms } from './hooks'
+import { useAccountActions, useAccountCounts, useAccounts, useAccountTransfer, usePlatforms } from './hooks'
 import { actionIcon, actionLabel, platformOf } from './lib'
 
 const MotionCard = motion.create(Card)
@@ -33,6 +35,7 @@ export default function AccountsPage() {
   const [running, setRunning] = useState<Set<string>>(new Set()) // `${account}:${action}`
   const [confirm, setConfirm] = useState<string[] | null>(null)
   const [adding, setAdding] = useState(false)
+  const [transfer, setTransfer] = useState<'import' | 'export' | null>(null)
   const [page, setPage] = useState(0)
   const [pageSize, setPageSize] = useState(50)
   const now = useNow()
@@ -43,6 +46,7 @@ export default function AccountsPage() {
   const { data: counts = {} } = useAccountCounts()
   const { data: platforms = [] } = usePlatforms()
   const { create, runAction, logout, remove, copyPassword } = useAccountActions()
+  const { exportFile } = useAccountTransfer()
   const accounts = useMemo(() => list.data ?? [], [list.data])
   const loading = list.isPending
 
@@ -113,6 +117,14 @@ export default function AccountsPage() {
             <Button variant="outline" onClick={() => void list.refetch()} disabled={list.isFetching} className="rounded-xl">
               <RefreshCw className={cn(list.isFetching && 'animate-spin')} /> {t('accounts.refresh')}
             </Button>
+            <Button variant="outline" onClick={() => setTransfer('export')} className="rounded-xl">
+              <Download /> {t('accounts.transfer.export')}
+            </Button>
+            {canWrite && (
+              <Button variant="outline" onClick={() => setTransfer('import')} className="rounded-xl">
+                <Upload /> {t('accounts.transfer.import')}
+              </Button>
+            )}
             {canWrite && platforms.length > 0 && (
               <Button onClick={() => setAdding(true)} className="rounded-xl">
                 <Plus /> {t('accounts.add')}
@@ -314,6 +326,22 @@ export default function AccountsPage() {
         )}
       </MotionCard>
 
+      {transfer === 'import' && <ImportDialog onClose={() => setTransfer(null)} />}
+      {transfer === 'export' && (
+        <ExportDialog
+          // the selection if there is one, otherwise the open tab
+          count={selected.size || accounts.length}
+          canExportSecrets={can('accounts.export_secrets')}
+          pending={exportFile.isPending}
+          onClose={() => setTransfer(null)}
+          onSubmit={(format, include_secrets) =>
+            exportFile.mutate(
+              { format, include_secrets, ...(selected.size ? { ids: [...selected] } : tab === 'all' ? {} : { platform: tab }) },
+              { onSuccess: () => setTransfer(null) },
+            )
+          }
+        />
+      )}
       {adding && (
         <AddDialog
           platforms={platforms}

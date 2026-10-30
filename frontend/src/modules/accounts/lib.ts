@@ -1,5 +1,5 @@
 import { KeyRound, RefreshCw, ShieldCheck, Zap, type LucideIcon } from 'lucide-react'
-import type { Platform, PlatformAction } from './types'
+import type { FileFormat, ImportPreview, OnDuplicate, Platform, PlatformAction } from './types'
 
 const ACTION_ICONS: Record<string, LucideIcon> = { check: ShieldCheck, refresh_token: KeyRound, sync: RefreshCw }
 
@@ -13,6 +13,17 @@ export function pageNumbers(current: number, count: number): (number | null)[] {
   const sorted = [...pages].sort((a, b) => a - b)
   return sorted.flatMap((n, i) => (i > 0 && n - sorted[i - 1] > 1 ? [null, n] : [n]))
 }
+
+export const fileFormatOf = (name: string): FileFormat => (name.toLowerCase().endsWith('.json') ? 'json' : 'csv')
+
+/** The name says when a file holds secrets, so it isn't shared by accident. */
+export function exportFileName(format: FileFormat, withSecrets: boolean, now = new Date()) {
+  const day = now.toLocaleDateString('sv') // YYYY-MM-DD, the user's own date
+  return `xenmeta-accounts-${day}${withSecrets ? '-SECRETS' : ''}.${format}`
+}
+
+/** Rows an import would write: duplicates only count when they get updated. */
+export const importWrites = (p: Pick<ImportPreview, 'new' | 'duplicates'>, onDuplicate: OnDuplicate) => p.new + (onDuplicate === 'update' ? p.duplicates : 0)
 
 /** An account can outlive its plugin (removed from the backend): still show it, with no links or actions. */
 export const platformOf = (list: Platform[], key: string): Platform =>

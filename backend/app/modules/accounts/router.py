@@ -1,15 +1,29 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Response
 from sqlmodel import Session
 
 from app.core.errors import AppError
 from app.db import get_session
-from app.modules.accounts import service
+from app.modules.accounts import service, transfer
 from app.modules.accounts.models import Account
 from app.modules.accounts.platforms import PLATFORMS, CredentialKind, PlatformError
-from app.modules.accounts.schemas import AccountIn, AccountOut, ActionResultOut, CredentialIn, Ids, PlatformOut
-from app.modules.auth.principal import Principal, require_permission
+from app.modules.accounts.schemas import (
+    AccountIn,
+    AccountOut,
+    ActionResultOut,
+    CredentialIn,
+    ExportIn,
+    Ids,
+    ImportIn,
+    ImportIssue,
+    ImportPreview,
+    ImportResult,
+    PlatformOut,
+)
+from app.modules.auth.principal import Principal, get_principal, require_permission
 
 router = APIRouter(prefix="/accounts", tags=["accounts"])
+
+MAX_PREVIEW_ERRORS = 50
 
 
 def _get(account_id: str, s: Session = Depends(get_session)) -> Account:
@@ -47,6 +61,54 @@ def counts(s: Session = Depends(get_session)) -> dict[str, int]:
 @router.post("", dependencies=WRITE)
 def create_account(body: AccountIn, s: Session = Depends(get_session)) -> AccountOut:
     return _out(s, service.create(s, body))
+
+
+@router.post("/export")
+def export_accounts(
+    body: ExportIn, p: Principal = Depends(require_permission("accounts.read")), s: Session = Depends(get_session)
+) -> Response:
+    # a separate permission: seeing the list doesn't mean taking every secret out in one file
+    if body.include_secrets and not p.can("accounts.export_secrets"):
+        raise HTTPException(403, "You may not export secrets")
+    rows = service.export_rows(s, body.ids, body.platform, body.include_secrets, p.user_id)
+    content, media_type = (
+        (transfer.dump_json(rows), "application/json")
+        if body.format == "json"
+        else (transfer.dump_csv(rows, body.include_secrets), "text/csv; charset=utf-8")
+    )
+    return Response(content, media_type=media_type, headers={"Cache-Control": "no-store"})
+
+
+@router.post("/import/preview", dependencies=WRITE)
+def preview_import(
+    body: ImportIn, p: Principal = Depends(get_principal), s: Session = Depends(get_session)
+) -> ImportPreview:
+    plan = service.plan_import(s, body.content, body.format)
+    return ImportPreview(
+        total=plan.total,
+        new=len(plan.new),
+        duplicates=len(plan.duplicates),
+        invalid=len(plan.errors),
+        errors=[ImportIssue(line=line, message=m) for line, m in plan.errors[:MAX_PREVIEW_ERRORS]],
+        ignored_columns=plan.ignored_columns,
+        limit=p.limit("bulk_actions"),
+    )
+
+
+@router.post("/import", dependencies=WRITE)
+def import_accounts(
+    body: ImportIn, p: Principal = Depends(get_principal), s: Session = Depends(get_session)
+) -> ImportResult:
+    plan = service.plan_import(s, body.content, body.format)
+    writes = len(plan.new) + (len(plan.duplicates) if body.on_duplicate == "update" else 0)
+    # bulk size is a plan limit (see app/core/plans.py)
+    limit = p.limit("bulk_actions")
+    if limit is not None and writes > limit:
+        raise HTTPException(402, f"Your plan allows importing {limit} accounts at once — upgrade for more")
+    created, updated = service.run_import(s, plan, body.on_duplicate, p.user_id)
+    return ImportResult(
+        created=created, updated=updated, skipped=len(plan.duplicates) - updated, invalid=len(plan.errors)
+    )
 
 
 @router.get("/{account_id}/credentials/{kind}")
