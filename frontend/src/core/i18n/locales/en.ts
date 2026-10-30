@@ -44,6 +44,11 @@ const en: CoreMessages = {
     reconnecting: 'Reconnecting…',
     offline: 'Disconnected',
   },
+  startup: {
+    connecting: 'Starting the backend…',
+    failed: "Can't reach the backend",
+    failedHint: "The backend isn't running or has stopped. Check its terminal / log, then retry.",
+  },
   update: {
     title: 'New version available',
     desc: 'The backend was updated to v{{version}}. Reload to get the latest version.',

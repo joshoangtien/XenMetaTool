@@ -44,6 +44,11 @@ const zh: CoreMessages = {
     reconnecting: '正在重连…',
     offline: '已断开',
   },
+  startup: {
+    connecting: '正在启动后端…',
+    failed: '无法连接后端',
+    failedHint: '后端未运行或已停止。请检查后端终端/日志后重试。',
+  },
   update: {
     title: '有新版本',
     desc: '后端已更新到 v{{version}}，重新加载以使用最新版本。',

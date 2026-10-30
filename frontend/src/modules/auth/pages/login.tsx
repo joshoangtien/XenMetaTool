@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { useTranslation } from 'react-i18next'
-import { Loader2 } from 'lucide-react'
+import { Loader2, RotateCcw, UserPlus } from 'lucide-react'
 import { session } from '@/core/auth'
 import { describeError } from '@/core/i18n/errors'
 import { PasswordInput } from '@/shared/components'
@@ -17,7 +17,9 @@ export default function LoginPage() {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const [params] = useSearchParams()
-  const { data: config } = useAuthConfig()
+  const { data: config, error: configError, refetch, isFetching } = useAuthConfig()
+  // only hide sign-up when the server explicitly says it's closed — never because a request failed
+  const canRegister = config?.registration_open !== false
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [remember, setRemember] = useState(true)
@@ -44,7 +46,7 @@ export default function LoginPage() {
       title={t('auth.login.heading')}
       subtitle={t('auth.login.sub')}
       footer={
-        config?.registration_open && (
+        canRegister && (
           <>
             {t('auth.login.noAccount')}{' '}
             <Link to="/register" className="font-medium text-primary hover:underline">
@@ -54,7 +56,24 @@ export default function LoginPage() {
         )
       }
     >
-      {config && !config.has_users && <Notice>{t('auth.login.firstRun')}</Notice>}
+      {configError && (
+        <div role="alert" className="flex items-start justify-between gap-3 rounded-lg border border-warning/30 bg-warning/10 px-3 py-2 text-sm text-warning">
+          <span>{t('auth.backendError', { error: describeError(configError) })}</span>
+          <Button type="button" size="sm" variant="ghost" className="h-7 shrink-0" disabled={isFetching} onClick={() => void refetch()}>
+            <RotateCcw className={isFetching ? 'animate-spin' : undefined} /> {t('auth.retry')}
+          </Button>
+        </div>
+      )}
+      {config && !config.has_users && (
+        <div className="grid gap-3">
+          <Notice>{t('auth.login.firstRun')}</Notice>
+          <Button asChild className="rounded-xl">
+            <Link to="/register">
+              <UserPlus /> {t('auth.login.createAdmin')}
+            </Link>
+          </Button>
+        </div>
+      )}
       <form onSubmit={submit} className="grid gap-4" noValidate>
         <FormError message={error} />
         <div className="grid gap-2">

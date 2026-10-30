@@ -45,7 +45,7 @@ export default function RegisterPage() {
     }
   }
 
-  const closed = config && !config.registration_open
+  const closed = config?.registration_open === false
   return (
     <AuthLayout
       title={t('auth.register.heading')}
