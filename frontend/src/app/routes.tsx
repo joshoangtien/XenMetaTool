@@ -6,13 +6,14 @@ import { Button } from '@/shared/components/ui/button'
 import { EmptyState, ErrorBoundary, PageSkeleton } from '@/shared/components'
 import { useEnabledModules } from './system'
 
-function ModuleError({ reset }: { reset: () => void }) {
+function ModuleError({ reset, error }: { reset: () => void; error: Error }) {
   const { t } = useTranslation()
   return (
     <EmptyState
       icon={AlertTriangle}
       title={t('error.title')}
-      hint={t('error.desc')}
+      // the real message is only useful (and safe to show) while developing
+      hint={import.meta.env.DEV ? error.message : t('error.desc')}
       action={
         <Button variant="outline" size="sm" onClick={reset}>
           <RotateCcw /> {t('common.retry')}
@@ -34,7 +35,7 @@ export function AppRoutes({ location }: { location: Location }) {
           key={id}
           path={path}
           element={
-            <ErrorBoundary resetKey={location.pathname} fallback={(reset) => <ModuleError reset={reset} />}>
+            <ErrorBoundary resetKey={location.pathname} fallback={(reset, error) => <ModuleError reset={reset} error={error} />}>
               <Suspense fallback={<PageSkeleton />}>
                 <Page />
               </Suspense>

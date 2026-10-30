@@ -1,8 +1,8 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useMemo, useState, type FormEvent } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
-import QRCode from 'qrcode'
+import { renderSVG } from 'uqr'
 import { Ban, Check, Copy, Link2, Loader2, RefreshCw, Trash2 } from 'lucide-react'
 import { copyText } from '@/core/platform'
 import { relativeTime } from '@/shared/lib/format'
@@ -23,17 +23,7 @@ export function ShareDialog({ box, onClose }: { box: Mailbox | null; onClose: ()
   const { t } = useTranslation()
   const qc = useQueryClient()
   const url = box?.share_url ?? null
-  const [rendered, setRendered] = useState<{ url: string; data: string } | null>(null)
-  const qr = rendered && rendered.url === url ? rendered.data : null
-
-  useEffect(() => {
-    if (!url) return
-    let alive = true
-    void QRCode.toDataURL(url, { margin: 1, width: 240, errorCorrectionLevel: 'M' }).then((data) => alive && setRendered({ url, data }))
-    return () => {
-      alive = false
-    }
-  }, [url])
+  const qr = useMemo(() => (url ? `data:image/svg+xml,${encodeURIComponent(renderSVG(url, { ecc: 'M', border: 1 }))}` : null), [url])
 
   const patch = (share_url: string | null) =>
     qc.setQueryData<Mailbox[]>(mailKeys.boxes, (list) => list?.map((b) => (b.id === box?.id ? { ...b, share_url } : b)))
@@ -61,7 +51,7 @@ export function ShareDialog({ box, onClose }: { box: Mailbox | null; onClose: ()
         {url ? (
           <div className="grid gap-4">
             <div className="mx-auto grid size-60 place-items-center rounded-xl border bg-white p-2">
-              {qr ? <img src={qr} alt={box?.address} className="size-full" /> : <Loader2 className="size-5 animate-spin text-zinc-400" />}
+              {qr && <img src={qr} alt={box?.address} className="size-full" />}
             </div>
             <div className="flex gap-2">
               <Input readOnly value={url} className="rounded-xl font-mono text-xs" aria-label={t('mail.copyLink')} onFocus={(e) => e.target.select()} />
