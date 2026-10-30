@@ -8,10 +8,10 @@ from pydantic import ValidationError
 from sqlmodel import Session, col, func, select
 
 from app.db import new_id, utcnow
-from app.modules.accounts import transfer
+from app.modules.accounts import totp, transfer
 from app.modules.accounts.models import Account, AccountCredential
 from app.modules.accounts.platforms import PLATFORMS, AccountView, ActionResult, PlatformError
-from app.modules.accounts.schemas import AccountIn, ImportRow
+from app.modules.accounts.schemas import MAX_TAGS, AccountIn, AccountPatch, BulkUpdateIn, ImportIn, ImportRow
 from app.modules.tasks.models import Task
 from app.modules.tasks.runner import classify, runner
 from app.services.cache import get_cache
@@ -107,6 +107,49 @@ def reveal_credential(s: Session, a: Account, kind: str, by: str) -> str | None:
     return row.value
 
 
+def totp_code(s: Session, a: Account, by: str) -> tuple[str, int] | None:
+    secret = reveal_credential(s, a, "totp_secret", by)
+    return totp.code_at(secret) if secret else None
+
+
+# ---- status by hand, tags, note ----
+
+
+def _mark(a: Account, validity: str, reason: str | None) -> None:
+    """Somebody looked at the account: that counts as a check, and settles any failed one."""
+    a.validity, a.status_reason, a.check_error, a.checked_at = validity, reason, None, utcnow()
+    if validity == "valid":
+        a.last_alive_at = a.checked_at
+
+
+def patch_account(s: Session, a: Account, body: AccountPatch) -> Account:
+    if body.validity is not None:
+        _mark(a, body.validity, body.status_reason)
+    if body.tags is not None:
+        a.tags = body.tags
+    if body.note is not None:
+        a.note = body.note
+    s.add(a)
+    s.commit()
+    s.refresh(a)
+    _changed("updated", [a.id])
+    return a
+
+
+def bulk_update(s: Session, body: BulkUpdateIn) -> int:
+    rows = s.exec(select(Account).where(col(Account.id).in_(body.ids))).all()
+    for a in rows:
+        if body.validity is not None:
+            _mark(a, body.validity, body.status_reason)
+        if body.add_tags or body.remove_tags:
+            kept = [t for t in a.tags if t not in body.remove_tags]
+            a.tags = list(dict.fromkeys([*kept, *body.add_tags]))[:MAX_TAGS]
+        s.add(a)
+    s.commit()
+    _changed("updated", [a.id for a in rows])
+    return len(rows)
+
+
 # ---- export / import ----
 
 
@@ -148,12 +191,13 @@ def _describe(e: ValidationError) -> str:
     parts = []
     for err in e.errors(include_input=False, include_context=False, include_url=False):
         where = ".".join(str(x) for x in err["loc"])
-        parts.append(f"{where}: {err['msg']}" if where else err["msg"])
+        message = err["msg"].removeprefix("Value error, ")
+        parts.append(f"{where}: {message}" if where else message)
     return "; ".join(parts)[:300]
 
 
-def plan_import(s: Session, content: str, fmt: str) -> ImportPlan:
-    parsed = transfer.parse(content, fmt)
+def plan_import(s: Session, body: ImportIn) -> ImportPlan:
+    parsed = transfer.parse(body.content, body.format, body.columns, body.separator, body.platform)
     plan = ImportPlan(total=len(parsed.rows), ignored_columns=parsed.ignored_columns)
     # the same address on a platform is the same account, whatever its case
     existing: dict[tuple[str, str], Account] = {}
@@ -211,6 +255,10 @@ def _apply(a: Account, result: ActionResult) -> None:
             setattr(a, name, value)
     a.check_error = None
     a.checked_at = a.synced_at = utcnow()
+    if result.validity is not None:
+        a.status_reason = None
+    if result.validity == "valid":
+        a.last_alive_at = a.checked_at
 
 
 async def run_action(s: Session, a: Account, action_id: str) -> ActionResult:
@@ -251,7 +299,8 @@ def start_bulk_action(s: Session, ids: list[str], action_id: str, language: str,
     accounts = s.exec(select(Account).where(col(Account.id).in_(ids))).all()
     for a in accounts:
         plugin = PLATFORMS.get(a.platform)
-        if plugin and any(x.id == action_id for x in plugin.actions):
+        # a banned account stays banned: checking it again only adds noise. It can still be checked one at a time.
+        if a.validity != "banned" and plugin and any(x.id == action_id for x in plugin.actions):
             by_platform.setdefault(a.platform, []).append(a.id)
 
     tasks = []

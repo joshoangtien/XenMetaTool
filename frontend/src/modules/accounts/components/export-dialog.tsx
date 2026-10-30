@@ -37,6 +37,7 @@ export function ExportDialog({ count, canExportSecrets, pending, onClose, onSubm
             <SelectContent>
               <SelectItem value="csv">CSV</SelectItem>
               <SelectItem value="json">JSON</SelectItem>
+              <SelectItem value="lines">{t('accounts.transfer.formatLines')}</SelectItem>
             </SelectContent>
           </Select>
         </div>

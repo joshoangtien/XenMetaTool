@@ -3,16 +3,18 @@ from sqlmodel import Session
 
 from app.core.errors import AppError
 from app.db import get_session
-from app.modules.accounts import service, transfer
+from app.modules.accounts import service, totp, transfer
 from app.modules.accounts.jobs import account_lock
 from app.modules.accounts.models import Account
 from app.modules.accounts.platforms import PLATFORMS, CredentialKind, PlatformError
 from app.modules.accounts.schemas import (
     AccountIn,
     AccountOut,
+    AccountPatch,
     ActionResultOut,
     BulkActionIn,
     BulkActionOut,
+    BulkUpdateIn,
     CredentialIn,
     ExportIn,
     Ids,
@@ -76,11 +78,11 @@ def export_accounts(
     if body.include_secrets and not p.can("accounts.export_secrets"):
         raise HTTPException(403, "You may not export secrets")
     rows = service.export_rows(s, body.ids, body.platform, body.include_secrets, p.user_id)
-    content, media_type = (
-        (transfer.dump_json(rows), "application/json")
-        if body.format == "json"
-        else (transfer.dump_csv(rows, body.include_secrets), "text/csv; charset=utf-8")
-    )
+    content, media_type = {
+        "json": lambda: (transfer.dump_json(rows), "application/json"),
+        "csv": lambda: (transfer.dump_csv(rows, body.include_secrets), "text/csv; charset=utf-8"),
+        "lines": lambda: (transfer.dump_lines(rows, body.include_secrets), "text/plain; charset=utf-8"),
+    }[body.format]()
     return Response(content, media_type=media_type, headers={"Cache-Control": "no-store"})
 
 
@@ -88,7 +90,7 @@ def export_accounts(
 def preview_import(
     body: ImportIn, p: Principal = Depends(get_principal), s: Session = Depends(get_session)
 ) -> ImportPreview:
-    plan = service.plan_import(s, body.content, body.format)
+    plan = service.plan_import(s, body)
     return ImportPreview(
         total=plan.total,
         new=len(plan.new),
@@ -104,7 +106,7 @@ def preview_import(
 def import_accounts(
     body: ImportIn, p: Principal = Depends(get_principal), s: Session = Depends(get_session)
 ) -> ImportResult:
-    plan = service.plan_import(s, body.content, body.format)
+    plan = service.plan_import(s, body)
     writes = len(plan.new) + (len(plan.duplicates) if body.on_duplicate == "update" else 0)
     # bulk size is a plan limit (see app/core/plans.py)
     limit = p.limit("bulk_actions")
@@ -114,6 +116,34 @@ def import_accounts(
     return ImportResult(
         created=created, updated=updated, skipped=len(plan.duplicates) - updated, invalid=len(plan.errors)
     )
+
+
+@router.post("/bulk-update", dependencies=WRITE)
+def bulk_update(
+    body: BulkUpdateIn, p: Principal = Depends(get_principal), s: Session = Depends(get_session)
+) -> dict[str, int]:
+    # bulk size is a plan limit (see app/core/plans.py)
+    limit = p.limit("bulk_actions")
+    if limit is not None and len(body.ids) > limit:
+        raise HTTPException(402, f"Your plan allows updating {limit} accounts at once — upgrade for more")
+    return {"updated": service.bulk_update(s, body)}
+
+
+@router.patch("/{account_id}", dependencies=WRITE)
+def patch_account(body: AccountPatch, a: Account = Depends(_get), s: Session = Depends(get_session)) -> AccountOut:
+    return _out(s, service.patch_account(s, a, body))
+
+
+@router.get("/{account_id}/totp")
+def get_totp(
+    a: Account = Depends(_get),
+    p: Principal = Depends(require_permission("accounts.reveal_password")),
+    s: Session = Depends(get_session),
+) -> dict[str, str | int]:
+    current = service.totp_code(s, a, p.user_id)
+    if current is None:
+        raise HTTPException(404, "This account has no 2FA secret")
+    return {"code": current[0], "remaining": current[1]}
 
 
 @router.get("/{account_id}/credentials/{kind}")
@@ -136,7 +166,13 @@ def put_credential(
     plugin = PLATFORMS.get(a.platform)
     if plugin is None or kind not in plugin.credentials:
         raise HTTPException(422, f"This platform does not use {kind}")
-    service.set_credential(s, a, kind, body.value)
+    value = body.value
+    if kind == "totp_secret":
+        try:
+            value = totp.normalize(value)
+        except ValueError as e:
+            raise HTTPException(422, str(e)) from None
+    service.set_credential(s, a, kind, value)
     return _out(s, a)
 
 

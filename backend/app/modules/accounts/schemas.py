@@ -1,15 +1,33 @@
 from datetime import datetime
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field, StringConstraints, model_validator
+from pydantic import BaseModel, BeforeValidator, ConfigDict, EmailStr, Field, StringConstraints, model_validator
 
 from app.db import utcnow
+from app.modules.accounts import totp
 from app.modules.accounts.models import Account
-from app.modules.accounts.platforms import PLATFORMS, CredentialKind, PlatformPlugin, Validity
+from app.modules.accounts.platforms import CREDENTIAL_KINDS, PLATFORMS, CredentialKind, PlatformPlugin, Validity
 
 MAX_IMPORT_CHARS = 20_000_000
+MAX_NOTE = 2000
+MAX_TAGS = 30
+LINE_COLUMNS = ("email", *CREDENTIAL_KINDS, "plan", "tags", "note", "ignore")
 Plan = Literal["free", "premium", "api_key"]
 Secret = Annotated[str, StringConstraints(min_length=1, max_length=16_384)]  # session cookies can be long
+
+
+def _clean_tags(value: Any) -> Any:
+    """A list, or `a; b` from a CSV cell. Trimmed, without blanks or repeats, in the order given."""
+    if isinstance(value, str):
+        value = value.split(";")
+    if not isinstance(value, list):
+        return value
+    cleaned = (str(t).strip() for t in value)
+    return list(dict.fromkeys(t for t in cleaned if t))
+
+
+Tag = Annotated[str, StringConstraints(max_length=50)]
+Tags = Annotated[list[Tag], BeforeValidator(_clean_tags), Field(max_length=MAX_TAGS)]
 
 
 class AccountOut(BaseModel):
@@ -27,9 +45,13 @@ class AccountOut(BaseModel):
     used_since: datetime
     synced_at: datetime | None
     validity: str
+    status_reason: str | None
     expires_at: datetime | None
     checked_at: datetime | None
+    last_alive_at: datetime | None
     check_error: str | None
+    tags: list[str]
+    note: str
 
     @classmethod
     def of(cls, a: Account, kinds: list[str]) -> "AccountOut":
@@ -41,6 +63,8 @@ class AccountIn(BaseModel):
     email: EmailStr
     credentials: dict[CredentialKind, Secret] = Field(default_factory=dict)
     plan: Plan = "free"
+    tags: Tags = Field(default_factory=list)
+    note: str = Field(default="", max_length=MAX_NOTE)
 
     @model_validator(mode="after")
     def _known_to_platform(self) -> "AccountIn":
@@ -50,7 +74,26 @@ class AccountIn(BaseModel):
         unsupported = set(self.credentials) - set(plugin.credentials)
         if unsupported:
             raise ValueError(f"{plugin.label} does not use: {', '.join(sorted(unsupported))}")
+        if "totp_secret" in self.credentials:
+            self.credentials["totp_secret"] = totp.normalize(self.credentials["totp_secret"])
         return self
+
+
+class AccountPatch(BaseModel):
+    """Set by hand. Fields left out are kept."""
+
+    validity: Validity | None = None
+    status_reason: str | None = Field(default=None, max_length=500)
+    tags: Tags | None = None
+    note: str | None = Field(default=None, max_length=MAX_NOTE)
+
+
+class BulkUpdateIn(BaseModel):
+    ids: list[str] = Field(min_length=1, max_length=10_000)
+    validity: Validity | None = None
+    status_reason: str | None = Field(default=None, max_length=500)
+    add_tags: Tags = Field(default_factory=list)
+    remove_tags: Tags = Field(default_factory=list)
 
 
 class ImportRow(AccountIn):
@@ -64,12 +107,14 @@ class ImportRow(AccountIn):
     used_since: datetime = Field(default_factory=utcnow)
     synced_at: datetime | None = None
     validity: Validity = "unknown"
+    status_reason: str | None = Field(default=None, max_length=500)
     expires_at: datetime | None = None
     checked_at: datetime | None = None
+    last_alive_at: datetime | None = None
     check_error: str | None = Field(default=None, max_length=500)
 
 
-Format = Literal["json", "csv"]
+Format = Literal["json", "csv", "lines"]  # lines: `email|pass|2FA|...`, one account per line, no header
 
 
 class ExportIn(BaseModel):
@@ -83,6 +128,20 @@ class ImportIn(BaseModel):
     format: Format
     content: str = Field(max_length=MAX_IMPORT_CHARS)
     on_duplicate: Literal["skip", "update"] = "skip"
+    # for `lines`, which name nothing themselves: what each cell is, and the platform they're all on
+    columns: list[str] = Field(default_factory=list, max_length=30)
+    separator: str = Field(default="|", min_length=1, max_length=3)
+    platform: str | None = None
+
+    @model_validator(mode="after")
+    def _lines_say_what_they_hold(self) -> "ImportIn":
+        if self.format == "lines":
+            if not self.platform or "email" not in self.columns:
+                raise ValueError("Lines need a platform and an email column")
+            unknown = set(self.columns) - set(LINE_COLUMNS)
+            if unknown:
+                raise ValueError(f"Unknown columns: {', '.join(sorted(unknown))}")
+        return self
 
 
 class ImportIssue(BaseModel):

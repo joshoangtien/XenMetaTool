@@ -1,5 +1,5 @@
 import { KeyRound, RefreshCw, ShieldCheck, Zap, type LucideIcon } from 'lucide-react'
-import type { Account, FileFormat, ImportPreview, OnDuplicate, Platform, PlatformAction } from './types'
+import { VALIDITIES, type Account, type FileFormat, type ImportPreview, type OnDuplicate, type Platform, type PlatformAction, type SortMode, type Validity } from './types'
 
 const ACTION_ICONS: Record<string, LucideIcon> = { check: ShieldCheck, refresh_token: KeyRound, sync: RefreshCw }
 
@@ -19,11 +19,52 @@ export const fileFormatOf = (name: string): FileFormat => (name.toLowerCase().en
 /** The name says when a file holds secrets, so it isn't shared by accident. */
 export function exportFileName(format: FileFormat, withSecrets: boolean, now = new Date()) {
   const day = now.toLocaleDateString('sv') // YYYY-MM-DD, the user's own date
-  return `xenmeta-accounts-${day}${withSecrets ? '-SECRETS' : ''}.${format}`
+  return `xenmeta-accounts-${day}${withSecrets ? '-SECRETS' : ''}.${format === 'lines' ? 'txt' : format}`
 }
 
 /** Rows an import would write: duplicates only count when they get updated. */
 export const importWrites = (p: Pick<ImportPreview, 'new' | 'duplicates'>, onDuplicate: OnDuplicate) => p.new + (onDuplicate === 'update' ? p.duplicates : 0)
+
+export const LINE_COLUMNS = ['email', 'password', 'totp_secret', 'recovery_email', 'cookie', 'access_token', 'refresh_token', 'session_token', 'api_key', 'plan', 'tags', 'note', 'ignore'] as const
+
+/** The usual `email|pass|2FA|recovery`, then cells the user hasn't said anything about. */
+export const defaultColumns = (count: number): string[] =>
+  Array.from({ length: count }, (_, i) => ['email', 'password', 'totp_secret', 'recovery_email'][i] ?? 'ignore')
+
+/** Cells in the longest of the first lines: enough to offer a picker for each without scanning a huge paste. */
+export const lineCellCount = (text: string, separator: string) =>
+  separator ? Math.max(0, ...text.split('\n', 50).map((line) => (line.trim() ? line.split(separator).length : 0))) : 0
+
+/** `a; b, c` → tags, in order, without blanks or repeats. */
+export const parseTags = (text: string) => [...new Set(text.split(/[;,]/).map((t) => t.trim()).filter(Boolean))]
+
+export const allTags = (accounts: Pick<Account, 'tags'>[]) => [...new Set(accounts.flatMap((a) => a.tags))].sort((a, b) => a.localeCompare(b))
+
+/** Counts for the overview; `unchecked` is a separate question from status. */
+export function summarize(accounts: Pick<Account, 'validity' | 'checked_at'>[]) {
+  const byValidity = Object.fromEntries(VALIDITIES.map((v) => [v, 0])) as Record<Validity, number>
+  for (const a of accounts) byValidity[a.validity]++
+  return { total: accounts.length, unchecked: accounts.filter((a) => !a.checked_at).length, ...byValidity }
+}
+
+export type AccountFilter = { query: string; validity: Validity | 'all'; tag: string }
+
+export function filterAccounts<T extends Pick<Account, 'email' | 'note' | 'tags' | 'validity'>>(accounts: T[], { query, validity, tag }: AccountFilter) {
+  const q = query.trim().toLowerCase()
+  return accounts.filter(
+    (a) =>
+      (validity === 'all' || a.validity === validity) &&
+      (!tag || a.tags.includes(tag)) &&
+      (!q || a.email.toLowerCase().includes(q) || a.note.toLowerCase().includes(q) || a.tags.some((t) => t.toLowerCase().includes(q))),
+  )
+}
+
+/** `stalest`: what to look at next — never checked first, then the longest ago. Otherwise the server's order. */
+export function sortAccounts<T extends Pick<Account, 'checked_at'>>(accounts: T[], mode: SortMode) {
+  if (mode !== 'stalest') return accounts
+  const at = (a: T) => (a.checked_at ? new Date(a.checked_at).getTime() : 0)
+  return [...accounts].sort((a, b) => at(a) - at(b))
+}
 
 /** An account can outlive its plugin (removed from the backend): still show it, with no links or actions. */
 export const platformOf = (list: Platform[], key: string): Platform =>

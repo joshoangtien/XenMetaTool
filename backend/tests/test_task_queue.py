@@ -322,11 +322,12 @@ def test_account_deleted_during_the_task_is_skipped(client, fake):
     plugin = fake(delay=0.2)
     ids = _add(client, "fake", 2)
     task_id = client.post("/api/accounts/actions/check", json={"ids": ids}).json()["tasks"][0]["id"]
-    wait_for(lambda: plugin.calls == ["u0@example.com"])
-    client.delete(f"/api/accounts/{ids[1]}")
+    wait_for(lambda: len(plugin.calls) == 1)
+    other = ids[1] if plugin.calls[0] == "u0@example.com" else ids[0]  # whichever hasn't started
+    client.delete(f"/api/accounts/{other}")
     _status(client, task_id, "done")
-    assert plugin.calls == ["u0@example.com"]
-    assert f"Skipped {ids[1]}: account deleted" in _logs(client, task_id)
+    assert len(plugin.calls) == 1
+    assert f"Skipped {other}: account deleted" in _logs(client, task_id)
 
 
 def test_no_account_is_worked_on_twice_at_once(client, fake):

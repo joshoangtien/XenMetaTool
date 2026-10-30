@@ -32,6 +32,11 @@ export function openExternal(url: string) {
   window.open(parsed.href, '_blank', 'noopener,noreferrer')
 }
 
+/** Desktop only: Chrome with a profile folder of its own for this account. */
+export const openAccountProfile = (accountId: string, url: string) => invoke<void>('open_account_profile', { accountId, url })
+
+export const deleteAccountProfiles = (accountIds: string[]) => invoke<void>('delete_account_profiles', { accountIds })
+
 /** Hand a generated file to the user: the browser's (or webview's) download. */
 export function saveFile(blob: Blob, name: string) {
   const url = URL.createObjectURL(blob)

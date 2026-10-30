@@ -1,29 +1,33 @@
 import { useMemo, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useTranslation } from 'react-i18next'
-import { AppWindowMac, CreditCard, Download, Loader2, LogOut, Plus, RefreshCw, Search, Trash2, Upload, UsersRound, X } from 'lucide-react'
+import { AppWindowMac, CreditCard, Download, Globe, Loader2, LogOut, Pencil, Plus, RefreshCw, Search, Tag, Trash2, Upload, UsersRound, X } from 'lucide-react'
 import { useCan } from '@/core/auth'
-import { openExternal } from '@/core/platform'
+import { isTauri, openExternal } from '@/core/platform'
 import { cn } from '@/shared/lib/utils'
 import { dateTime, relativeTime } from '@/shared/lib/format'
 import { useNow } from '@/shared/hooks/use-now'
 import { Button } from '@/shared/components/ui/button'
 import { Card } from '@/shared/components/ui/card'
 import { Checkbox } from '@/shared/components/ui/checkbox'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/shared/components/ui/dropdown-menu'
 import { Input } from '@/shared/components/ui/input'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/shared/components/ui/select'
 import { Skeleton } from '@/shared/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/shared/components/ui/table'
 import { Tabs, TabsList, TabsTrigger } from '@/shared/components/ui/tabs'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/shared/components/ui/tooltip'
 import { EmptyState, item, PageHeader } from '@/shared/components'
-import { AccountCell, ActionButton, LifecycleBadge, PasswordCell, PlanBadge, StateBadge, UsageBar, ValidityBadge } from './components/cells'
+import { AccountCell, ActionButton, LifecycleBadge, PasswordCell, PlanBadge, StateBadge, UsageBar, ValidityBadge, ValidityItems } from './components/cells'
 import { AddDialog } from './components/add-dialog'
 import { DeleteDialog } from './components/delete-dialog'
+import { EditDialog } from './components/edit-dialog'
 import { ExportDialog } from './components/export-dialog'
 import { ImportDialog } from './components/import-dialog'
 import { Pagination } from './components/pagination'
 import { useAccountActions, useAccountCounts, useAccounts, useAccountTransfer, usePlatforms } from './hooks'
-import { actionIcon, actionLabel, platformOf, sharedActions } from './lib'
+import { actionIcon, actionLabel, allTags, filterAccounts, platformOf, sharedActions, sortAccounts, summarize } from './lib'
+import { VALIDITIES, type Account, type SortMode, type Validity } from './types'
 
 const MotionCard = motion.create(Card)
 
@@ -36,6 +40,10 @@ export default function AccountsPage() {
   const [confirm, setConfirm] = useState<string[] | null>(null)
   const [adding, setAdding] = useState(false)
   const [transfer, setTransfer] = useState<'import' | 'export' | null>(null)
+  const [editing, setEditing] = useState<Account | 'bulk' | null>(null)
+  const [validityFilter, setValidityFilter] = useState<Validity | 'all'>('all')
+  const [tagFilter, setTagFilter] = useState('')
+  const [sort, setSort] = useState<SortMode>('recent')
   const [page, setPage] = useState(0)
   const [pageSize, setPageSize] = useState(50)
   const now = useNow()
@@ -46,15 +54,17 @@ export default function AccountsPage() {
   const list = useAccounts(tab)
   const { data: counts = {} } = useAccountCounts()
   const { data: platforms = [] } = usePlatforms()
-  const { create, runAction, bulkAction, logout, remove, copyPassword } = useAccountActions()
+  const { create, runAction, bulkAction, patchAccount, bulkUpdate, logout, remove, copyPassword, copyTotp, openProfile } = useAccountActions()
   const { exportFile } = useAccountTransfer()
   const accounts = useMemo(() => list.data ?? [], [list.data])
   const loading = list.isPending
 
-  const visible = useMemo(() => {
-    const q = query.trim().toLowerCase()
-    return q ? accounts.filter((a) => a.email.toLowerCase().includes(q)) : accounts
-  }, [accounts, query])
+  const visible = useMemo(
+    () => sortAccounts(filterAccounts(accounts, { query, validity: validityFilter, tag: tagFilter }), sort),
+    [accounts, query, validityFilter, tagFilter, sort],
+  )
+  const summary = useMemo(() => summarize(accounts), [accounts])
+  const tags = useMemo(() => allTags(accounts), [accounts])
 
   // clamp when the list shrinks (delete, search) below the current page
   const pageCount = Math.max(1, Math.ceil(visible.length / pageSize))
@@ -86,6 +96,7 @@ export default function AccountsPage() {
     setTab(v)
     setPage(0)
     setSelected(new Set())
+    setTagFilter('')
   }
 
   const doAction = async (id: string, action: string) => {
@@ -111,6 +122,15 @@ export default function AccountsPage() {
 
   const selectedActions = canWrite ? sharedActions(accounts.filter((a) => selected.has(a.id)), platforms) : []
   const showPlatform = tab === 'all'
+  const canReveal = can('accounts.reveal_password')
+  const pickValidity = (v: Validity | 'all') => {
+    setValidityFilter(v)
+    setPage(0)
+  }
+  const saveEdit = ({ tags: nextTags, note }: { tags: string[]; note?: string }) => {
+    if (editing === 'bulk') bulkUpdate.mutate({ ids: [...selected], add_tags: nextTags }, { onSuccess: () => setEditing(null) })
+    else if (editing) patchAccount.mutate({ id: editing.id, tags: nextTags, note }, { onSuccess: () => setEditing(null) })
+  }
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -139,6 +159,26 @@ export default function AccountsPage() {
         }
       />
 
+      {/* overview of the open tab: click a status to list only those */}
+      <div className="mb-3 flex flex-wrap gap-2">
+        {([['all', summary.total], ...VALIDITIES.map((v) => [v, summary[v]] as const)] as const).map(([key, count]) => (
+          <button
+            key={key}
+            type="button"
+            aria-pressed={validityFilter === key}
+            onClick={() => pickValidity(key)}
+            className={cn(
+              'flex items-center gap-2 rounded-xl border bg-card px-3 py-1.5 text-xs shadow-soft outline-none transition-colors hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring',
+              validityFilter === key && 'border-primary/40 bg-primary/8',
+            )}
+          >
+            <span className="text-muted-foreground">{key === 'all' ? t('accounts.all') : t(`accounts.validity.${key}`)}</span>
+            <span className="font-semibold tabular-nums">{count}</span>
+          </button>
+        ))}
+        <span className="flex items-center px-2 text-xs text-muted-foreground">{t('accounts.track.unchecked', { count: summary.unchecked })}</span>
+      </div>
+
       <MotionCard variants={item} className="gap-0 overflow-hidden rounded-2xl py-0 shadow-soft">
         {/* platform tabs + search */}
         <div className="flex flex-wrap items-center justify-between gap-3 border-b px-4 py-3">
@@ -153,6 +193,43 @@ export default function AccountsPage() {
               ))}
             </TabsList>
           </Tabs>
+          <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+          {tags.length > 0 && (
+            <Select
+              value={tagFilter || 'all'}
+              onValueChange={(v) => {
+                setTagFilter(v === 'all' ? '' : v)
+                setPage(0)
+              }}
+            >
+              <SelectTrigger aria-label={t('accounts.track.tags')} className="h-9 w-36 rounded-xl text-xs">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">{t('accounts.track.allTags')}</SelectItem>
+                {tags.map((tag) => (
+                  <SelectItem key={tag} value={tag}>
+                    {tag}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )}
+          <Select
+            value={sort}
+            onValueChange={(v) => {
+              setSort(v as SortMode)
+              setPage(0)
+            }}
+          >
+            <SelectTrigger aria-label={t('accounts.track.sort')} className="h-9 w-44 rounded-xl text-xs">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="recent">{t('accounts.track.sortRecent')}</SelectItem>
+              <SelectItem value="stalest">{t('accounts.track.sortStalest')}</SelectItem>
+            </SelectContent>
+          </Select>
           <div className="relative w-full sm:w-64">
             <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
             <Input
@@ -162,6 +239,7 @@ export default function AccountsPage() {
                 setPage(0)
               }}
               placeholder={t('accounts.search')} className="h-9 rounded-xl pl-9" />
+          </div>
           </div>
         </div>
 
@@ -181,6 +259,23 @@ export default function AccountsPage() {
                   <X /> {t('accounts.clearSelection')}
                 </Button>
                 <div className="ml-auto flex flex-wrap gap-2">
+                  {canWrite && (
+                    <>
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <Button size="sm" variant="outline" disabled={bulkUpdate.isPending}>
+                            {t('accounts.track.markAs')}
+                          </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end">
+                          <ValidityItems onMark={(validity) => bulkUpdate.mutate({ ids: [...selected], validity })} />
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                      <Button size="sm" variant="outline" onClick={() => setEditing('bulk')}>
+                        <Tag /> {t('accounts.track.addTags')}
+                      </Button>
+                    </>
+                  )}
                   {selectedActions.map((action) => {
                     const Icon = actionIcon(action.id)
                     return (
@@ -255,7 +350,7 @@ export default function AccountsPage() {
                         <AccountCell account={a} platform={p} showPlatform={showPlatform} />
                       </TableCell>
                       <TableCell>
-                        <PasswordCell account={a} onCopy={can('accounts.reveal_password') ? copyPassword : undefined} />
+                        <PasswordCell account={a} onCopy={canReveal ? copyPassword : undefined} onCopyTotp={canReveal ? (id) => void copyTotp(id) : undefined} />
                       </TableCell>
                       <TableCell>
                         <PlanBadge plan={a.plan} />
@@ -264,7 +359,7 @@ export default function AccountsPage() {
                         <StateBadge state={a.state} />
                       </TableCell>
                       <TableCell>
-                        <ValidityBadge account={a} />
+                        <ValidityBadge account={a} onMark={canWrite ? (validity) => patchAccount.mutate({ id: a.id, validity }) : undefined} />
                       </TableCell>
                       <TableCell>
                         <UsageBar value={a.usage} />
@@ -284,8 +379,16 @@ export default function AccountsPage() {
                       </TableCell>
                       <TableCell className="cell-sticky-end pr-4">
                         <div className="flex justify-end gap-0.5">
+                          {isTauri && p.url && (
+                            <ActionButton label={t('accounts.track.openProfile')} onClick={() => void openProfile(a.id, p.url)}>
+                              <Globe />
+                            </ActionButton>
+                          )}
                           {canWrite && (
                             <>
+                              <ActionButton label={t('accounts.track.edit')} onClick={() => setEditing(a)}>
+                                <Pencil />
+                              </ActionButton>
                               {p.actions.map((action) => {
                                 const Icon = actionIcon(action.id)
                                 return (
@@ -343,7 +446,17 @@ export default function AccountsPage() {
         )}
       </MotionCard>
 
-      {transfer === 'import' && <ImportDialog onClose={() => setTransfer(null)} />}
+      {transfer === 'import' && <ImportDialog platforms={platforms} initialPlatform={tab} onClose={() => setTransfer(null)} />}
+      {editing && (
+        <EditDialog
+          title={editing === 'bulk' ? t('accounts.track.addTags') : editing.email}
+          tags={editing === 'bulk' ? [] : editing.tags}
+          note={editing === 'bulk' ? undefined : editing.note}
+          pending={patchAccount.isPending || bulkUpdate.isPending}
+          onClose={() => setEditing(null)}
+          onSubmit={saveEdit}
+        />
+      )}
       {transfer === 'export' && (
         <ExportDialog
           // the selection if there is one, otherwise the open tab

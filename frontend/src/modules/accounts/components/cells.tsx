@@ -1,14 +1,15 @@
 import { useState, type ReactNode } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useTranslation } from 'react-i18next'
-import { BadgeCheck, Check, CircleHelp, CircleX, Copy, CreditCard, Crown, KeyRound, Loader2, Lock, ShieldCheck } from 'lucide-react'
+import { Ban, BadgeCheck, Check, ChevronDown, CircleHelp, CircleX, Clock, Copy, CreditCard, Crown, KeyRound, Loader2, Lock, ShieldCheck, Smartphone } from 'lucide-react'
 import { dateTime } from '@/shared/lib/format'
 import { cn } from '@/shared/lib/utils'
 import { Badge } from '@/shared/components/ui/badge'
 import { Button } from '@/shared/components/ui/button'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/shared/components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/shared/components/ui/tooltip'
 import { hash } from '../lib'
-import type { Account, Platform } from '../types'
+import { VALIDITIES, type Account, type Platform, type Validity } from '../types'
 
 const GRADIENTS = [
   'from-violet-500 to-fuchsia-500',
@@ -39,16 +40,41 @@ export function AccountCell({ account, platform: p, showPlatform }: { account: A
           {account.email}
         </div>
         {showPlatform && <div className="text-xs text-muted-foreground">{p.label}</div>}
+        {(account.tags.length > 0 || account.note) && (
+          <div className="mt-0.5 flex flex-wrap items-center gap-1">
+            {account.tags.map((tag) => (
+              <span key={tag} className="rounded bg-primary/10 px-1 text-[10px] text-primary">
+                {tag}
+              </span>
+            ))}
+            {account.note && (
+              <span className="max-w-40 truncate text-[10px] text-muted-foreground" title={account.note}>
+                {account.note}
+              </span>
+            )}
+          </div>
+        )}
       </div>
     </div>
   )
 }
 
 /** `onCopy` undefined → the user may not reveal passwords; only the mask is shown. */
-export function PasswordCell({ account, onCopy }: { account: Account; onCopy?: (id: string) => Promise<boolean> }) {
+export function PasswordCell({ account, onCopy, onCopyTotp }: { account: Account; onCopy?: (id: string) => Promise<boolean>; onCopyTotp?: (id: string) => void }) {
   const { t } = useTranslation()
   const [copied, setCopied] = useState(false)
-  const tokens = account.credentials.filter((k) => k !== 'password')
+  const tokens = account.credentials.filter((k) => k !== 'password' && k !== 'totp_secret' && k !== 'recovery_email')
+  const hasTotp = account.credentials.includes('totp_secret')
+  const totpButton = hasTotp && onCopyTotp && (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button variant="ghost" size="icon-xs" onClick={() => onCopyTotp(account.id)} aria-label={t('accounts.track.copyTotp')}>
+          <Smartphone className="size-3" />
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent>{t('accounts.track.copyTotp')}</TooltipContent>
+    </Tooltip>
+  )
   const tokenBadge = tokens.length > 0 && (
     <Tooltip>
       <TooltipTrigger asChild>
@@ -62,7 +88,7 @@ export function PasswordCell({ account, onCopy }: { account: Account; onCopy?: (
 
   if (!account.has_password) {
     return (
-      tokenBadge || (
+      tokenBadge || totpButton || (
         <span className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
           <ShieldCheck className="size-3.5 text-info" />
           {t('accounts.oauth')}
@@ -101,29 +127,65 @@ export function PasswordCell({ account, onCopy }: { account: Account; onCopy?: (
           <TooltipContent>{t('accounts.copy')}</TooltipContent>
         </Tooltip>
       )}
+      {totpButton}
       {tokenBadge}
     </div>
   )
 }
 
-export function ValidityBadge({ account }: { account: Account }) {
+const VALIDITY_LOOK = {
+  unknown: { cls: 'border-border bg-muted text-muted-foreground', Icon: CircleHelp },
+  valid: { cls: 'border-success/25 bg-success/10 text-success', Icon: ShieldCheck },
+  expired: { cls: 'border-warning/25 bg-warning/10 text-warning', Icon: Clock },
+  invalid: { cls: 'border-destructive/25 bg-destructive/10 text-destructive', Icon: CircleX },
+  banned: { cls: 'border-destructive/25 bg-destructive/10 text-destructive', Icon: Ban },
+} satisfies Record<Validity, unknown>
+
+export function ValidityItems({ onMark }: { onMark: (validity: Validity) => void }) {
+  const { t } = useTranslation()
+  return VALIDITIES.map((v) => {
+    const { Icon } = VALIDITY_LOOK[v]
+    return (
+      <DropdownMenuItem key={v} onSelect={() => onMark(v)}>
+        <Icon /> {t(`accounts.validity.${v}`)}
+      </DropdownMenuItem>
+    )
+  })
+}
+
+export function ValidityBadge({ account, onMark }: { account: Account; onMark?: (validity: Validity) => void }) {
   const { t, i18n } = useTranslation()
-  const { validity, checked_at, expires_at, check_error } = account
-  const { cls, Icon } = {
-    unknown: { cls: 'border-border bg-muted text-muted-foreground', Icon: CircleHelp },
-    valid: { cls: 'border-success/25 bg-success/10 text-success', Icon: ShieldCheck },
-    invalid: { cls: 'border-destructive/25 bg-destructive/10 text-destructive', Icon: CircleX },
-  }[validity]
+  const { validity, status_reason, checked_at, last_alive_at, expires_at, check_error } = account
+  const { cls, Icon } = VALIDITY_LOOK[validity]
+  const badge = (
+    <Badge variant="outline" className={cn('gap-1', onMark ? 'cursor-pointer' : 'cursor-default', cls)}>
+      <Icon /> {t(`accounts.validity.${validity}`)}
+      {check_error && <span aria-hidden className="size-1.5 rounded-full bg-warning" />}
+      {onMark && <ChevronDown className="opacity-60" />}
+    </Badge>
+  )
   return (
     <Tooltip>
-      <TooltipTrigger asChild>
-        <Badge variant="outline" className={cn('cursor-default gap-1', cls)}>
-          <Icon /> {t(`accounts.validity.${validity}`)}
-          {check_error && <span aria-hidden className="size-1.5 rounded-full bg-warning" />}
-        </Badge>
-      </TooltipTrigger>
+      {onMark ? (
+        <DropdownMenu>
+          <TooltipTrigger asChild>
+            <DropdownMenuTrigger asChild>
+              <button type="button" aria-label={t('accounts.track.markAs')} className="rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                {badge}
+              </button>
+            </DropdownMenuTrigger>
+          </TooltipTrigger>
+          <DropdownMenuContent align="start">
+            <ValidityItems onMark={onMark} />
+          </DropdownMenuContent>
+        </DropdownMenu>
+      ) : (
+        <TooltipTrigger asChild>{badge}</TooltipTrigger>
+      )}
       <TooltipContent className="max-w-xs">
         <div>{checked_at ? t('accounts.checkedAt', { time: dateTime(checked_at, i18n.language) }) : t('accounts.neverChecked')}</div>
+        {status_reason && <div>{status_reason}</div>}
+        {last_alive_at && <div>{t('accounts.track.lastAlive', { time: dateTime(last_alive_at, i18n.language) })}</div>}
         {expires_at && <div>{t('accounts.expiresAt', { time: dateTime(expires_at, i18n.language) })}</div>}
         {check_error && <div>{check_error}</div>}
       </TooltipContent>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { actionLabel, exportFileName, fileFormatOf, hash, importWrites, pageNumbers, platformOf, sharedActions } from './lib'
+import { actionLabel, allTags, defaultColumns, exportFileName, fileFormatOf, filterAccounts, hash, importWrites, lineCellCount, pageNumbers, parseTags, platformOf, sharedActions, sortAccounts, summarize } from './lib'
 
 describe('pageNumbers', () => {
   it('lists every page when there are few', () => {
@@ -41,6 +41,7 @@ describe('transfer helpers', () => {
     const now = new Date('2026-10-31T12:00:00Z')
     expect(exportFileName('csv', false, now)).toBe('xenmeta-accounts-2026-10-31.csv')
     expect(exportFileName('json', true, now)).toBe('xenmeta-accounts-2026-10-31-SECRETS.json')
+    expect(exportFileName('lines', true, now)).toBe('xenmeta-accounts-2026-10-31-SECRETS.txt')
   })
 
   it('counts duplicates as writes only when updating', () => {
@@ -62,6 +63,46 @@ describe('sharedActions', () => {
   it('offers nothing for platforms without actions, or none selected', () => {
     expect(sharedActions([{ platform: 'c' }], platforms)).toEqual([])
     expect(sharedActions([], platforms)).toEqual([])
+  })
+})
+
+describe('tracking helpers', () => {
+  const a = { email: 'a@x.io', note: 'from Linh', tags: ['b1', 'vip'], validity: 'valid' as const, checked_at: '2026-10-02T00:00:00Z' }
+  const b = { email: 'b@x.io', note: '', tags: ['b1'], validity: 'banned' as const, checked_at: '2026-10-01T00:00:00Z' }
+  const c = { email: 'c@x.io', note: '', tags: [], validity: 'unknown' as const, checked_at: null }
+  const all = [a, b, c]
+  const none = { query: '', validity: 'all', tag: '' } as const
+
+  it('counts each status, and what was never checked', () => {
+    expect(summarize(all)).toMatchObject({ total: 3, valid: 1, banned: 1, unknown: 1, expired: 0, unchecked: 1 })
+  })
+
+  it('filters by status, tag, and text in the email, note or tags', () => {
+    expect(filterAccounts(all, { ...none, validity: 'banned' })).toEqual([b])
+    expect(filterAccounts(all, { ...none, tag: 'vip' })).toEqual([a])
+    expect(filterAccounts(all, { ...none, query: 'LINH' })).toEqual([a])
+    expect(filterAccounts(all, { ...none, query: 'b1' })).toEqual([a, b])
+    expect(filterAccounts(all, none)).toEqual(all)
+  })
+
+  it('puts the never checked first, then the longest ago', () => {
+    expect(sortAccounts(all, 'stalest')).toEqual([c, b, a])
+    expect(sortAccounts(all, 'recent')).toBe(all)
+  })
+
+  it('lists tags once, sorted', () => {
+    expect(allTags(all)).toEqual(['b1', 'vip'])
+  })
+
+  it('parses tags people type', () => {
+    expect(parseTags(' a; b, a ;; ')).toEqual(['a', 'b'])
+  })
+
+  it('reads the shape of pasted lines', () => {
+    expect(lineCellCount('a|b|c\n\na|b|c|d\n', '|')).toBe(4)
+    expect(lineCellCount('', '|')).toBe(0)
+    expect(lineCellCount('a|b', '')).toBe(0)
+    expect(defaultColumns(5)).toEqual(['email', 'password', 'totp_secret', 'recovery_email', 'ignore'])
   })
 })
 

@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import UniqueConstraint
+from sqlalchemy import JSON, Column, UniqueConstraint
 from sqlmodel import Field, SQLModel
 
 from app.db import EncryptedStr, UTCDateTime, utcnow
@@ -16,11 +16,16 @@ class Account(SQLModel, table=True):
     lifecycle: str = "active"  # active | creating | paying | paid
     used_since: datetime = Field(default_factory=utcnow, sa_type=UTCDateTime, index=True)
     synced_at: datetime | None = Field(default=None, sa_type=UTCDateTime)
-    # filled in by platform actions
-    validity: str = Field(default="unknown", index=True)  # unknown | valid | invalid
-    expires_at: datetime | None = Field(default=None, sa_type=UTCDateTime)  # trial / subscription end
+    # set by platform actions, or by hand after looking at the account
+    validity: str = Field(default="unknown", index=True)  # platforms.Validity
+    status_reason: str | None = Field(default=None, max_length=500)  # why it has that status
+    expires_at: datetime | None = Field(default=None, sa_type=UTCDateTime)  # what the plugin reports: token or plan end
     checked_at: datetime | None = Field(default=None, sa_type=UTCDateTime)
-    check_error: str | None = Field(default=None, max_length=500)
+    last_alive_at: datetime | None = Field(default=None, sa_type=UTCDateTime)
+    check_error: str | None = Field(default=None, max_length=500)  # the last check failed; `validity` is unchanged
+    # the owner's own bookkeeping: batch, source, who holds it…
+    tags: list = Field(default_factory=list, sa_column=Column(JSON, nullable=False))
+    note: str = Field(default="", max_length=2000)
 
 
 class AccountCredential(SQLModel, table=True):

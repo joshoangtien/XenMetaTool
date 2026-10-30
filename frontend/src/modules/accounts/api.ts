@@ -1,5 +1,5 @@
 import { api, ApiError, apiFetch } from '@/core/api'
-import type { Account, Counts, CredentialKind, ExportBody, ImportBody, ImportPreview, ImportResult, NewAccount, Platform } from './types'
+import type { Account, Counts, CredentialKind, AccountPatch, BulkUpdate, ExportBody, ImportBody, ImportPreview, ImportResult, ImportSource, NewAccount, Platform } from './types'
 
 const enc = encodeURIComponent
 const TRANSFER_TIMEOUT = 120_000 // a file can hold thousands of accounts
@@ -19,9 +19,11 @@ export const accountsApi = {
     if (!res.ok) throw new ApiError(res.status, res.statusText)
     return res.blob()
   },
-  previewImport: ({ format, content }: Pick<ImportBody, 'format' | 'content'>) =>
-    api<ImportPreview>('/accounts/import/preview', { method: 'POST', json: { format, content }, timeoutMs: TRANSFER_TIMEOUT }),
+  previewImport: (json: ImportSource) => api<ImportPreview>('/accounts/import/preview', { method: 'POST', json, timeoutMs: TRANSFER_TIMEOUT }),
   import: (json: ImportBody) => api<ImportResult>('/accounts/import', { method: 'POST', json, timeoutMs: TRANSFER_TIMEOUT }),
+  patch: ({ id, ...json }: AccountPatch & { id: string }) => api<Account>(`/accounts/${enc(id)}`, { method: 'PATCH', json }),
+  bulkUpdate: (json: BulkUpdate) => api<{ updated: number }>('/accounts/bulk-update', { method: 'POST', json }),
+  totp: (id: string) => api<{ code: string; remaining: number }>(`/accounts/${enc(id)}/totp`),
   logout: (id: string) => api<Account>(`/accounts/${enc(id)}/logout`, { method: 'POST' }),
   remove: (ids: string[]) => api<{ deleted: number }>('/accounts/delete', { method: 'POST', json: { ids } }),
 }

@@ -48,6 +48,14 @@ Secret nằm trong bảng `account_credential`, mã hoá từng dòng và không
 
 Import và export nằm ở `accounts/transfer.py` (JSON, CSV). Xuất kèm secret cần quyền `accounts.export_secrets` và được ghi log. Khi nhập, tài khoản trùng được nhận theo nền tảng + email; ô trống nghĩa là "không có giá trị", nên cập nhật không xoá dữ liệu đang có.
 
+### Theo dõi tài khoản
+
+- `validity` là trạng thái (`valid`, `expired`, `invalid`, `banned`, `unknown`), do plugin đặt hoặc người dùng đánh dấu tay. Kiểm tra thất bại (mạng, giới hạn) chỉ ghi `check_error`, không đổi trạng thái.
+- Plugin ChatGPT chỉ dùng cách không cần đăng nhập và API nội bộ: đọc hạn và gói ngay trong access token, thử API key qua API công khai. Token còn hạn không có nghĩa tài khoản còn sống, nên trạng thái giữ nguyên; bị khóa phải đánh dấu tay.
+- Secret 2FA nằm trong `account_credential`. Mã được tính ở backend (`GET /accounts/{id}/totp`), secret không rời server trừ khi xuất file.
+- Nhập theo dòng (`format: "lines"`) không có quoting: dấu tách nằm trong giá trị sẽ lệch cột, dòng đó thường bị báo lỗi ở bước xem trước.
+- Profile Chrome riêng chỉ có ở app desktop (`open_account_profile` trong `src-tauri`), là Chrome bình thường với thư mục dữ liệu riêng để giữ phiên đăng nhập. Nó không che giấu máy hay mạng.
+
 ### Hàng đợi tác vụ
 
 `runner.submit` chỉ ghi một dòng `pending`; bộ điều phối nhận dòng đó khi `run_after` đã qua, còn slot `concurrency`, các `locks` đang rảnh và `task_group` chưa đầy (`group_concurrency`). Khai báo trong `JobSpec`:

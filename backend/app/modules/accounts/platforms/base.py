@@ -4,8 +4,18 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Literal, get_args
 
-CredentialKind = Literal["password", "access_token", "refresh_token", "session_token", "api_key", "cookie"]
-Validity = Literal["unknown", "valid", "invalid"]
+CredentialKind = Literal[
+    "password",
+    "totp_secret",
+    "recovery_email",
+    "access_token",
+    "refresh_token",
+    "session_token",
+    "api_key",
+    "cookie",
+]
+# unknown: never determined · valid: works · expired: token ran out · invalid: refused · banned: locked by the platform
+Validity = Literal["unknown", "valid", "expired", "invalid", "banned"]
 CREDENTIAL_KINDS: tuple[str, ...] = get_args(CredentialKind)
 
 

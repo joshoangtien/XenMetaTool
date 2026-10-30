@@ -20,9 +20,13 @@ FIELDS = (
     "used_since",
     "synced_at",
     "validity",
+    "status_reason",
     "expires_at",
     "checked_at",
+    "last_alive_at",
     "check_error",
+    "tags",
+    "note",
 )
 REQUIRED_COLUMNS = {"platform", "email"}
 FORMULA_START = ("=", "+", "-", "@", "\t", "\r")
@@ -61,8 +65,19 @@ def dump_csv(rows: list[dict[str, Any]], with_secrets: bool) -> bytes:
     for row in rows:
         secrets = row.get("credentials", {})
         cells = {**{k: row[k] for k in FIELDS}, **{k: secrets.get(k) for k in kinds}}
+        cells["tags"] = ";".join(row["tags"])
         writer.writerow({k: _guard(v) for k, v in cells.items()})
     return out.getvalue().encode("utf-8-sig")  # the BOM makes Excel read it as UTF-8
+
+
+def dump_lines(rows: list[dict[str, Any]], with_secrets: bool) -> bytes:
+    """`email|password|totp_secret|...` in a fixed order, blanks kept so columns line up. Accounts only: no statuses."""
+    kinds = CREDENTIAL_KINDS if with_secrets else ()
+    lines = []
+    for r in rows:
+        secrets = r.get("credentials", {})
+        lines.append("|".join([r["email"], *(secrets.get(k, "") for k in kinds)]))
+    return ("\n".join(lines) + "\n").encode()
 
 
 # ---- reading ----
@@ -111,5 +126,39 @@ def _parse_csv(content: str) -> ParsedFile:
     return ParsedFile(rows, sorted(set(columns) - {*FIELDS, *CREDENTIAL_KINDS}))
 
 
-def parse(content: str, fmt: str) -> ParsedFile:
-    return _parse_json(content) if fmt == "json" else _parse_csv(content)
+def _parse_lines(content: str, columns: list[str], separator: str, platform: str) -> ParsedFile:
+    """No quoting in this format: a separator inside a value shifts the cells after it, so that row shows up as bad."""
+    rows = []
+    longest = 0
+    for number, line in enumerate(content.lstrip("﻿").splitlines(), start=1):
+        if not line.strip():
+            continue
+        cells = [c.strip() for c in line.split(separator)]
+        longest = max(longest, len(cells))
+        row: dict[str, Any] = {"platform": platform}
+        credentials: dict[str, str] = {}
+        notes: list[str] = []
+        for column, cell in zip(columns, cells, strict=False):
+            if not cell or column == "ignore":
+                continue
+            if column in CREDENTIAL_KINDS:
+                credentials[column] = cell
+            elif column == "note":
+                notes.append(cell)
+            else:
+                row[column] = cell
+        if credentials:
+            row["credentials"] = credentials
+        if notes:
+            row["note"] = " | ".join(notes)
+        rows.append((number, row))
+    # cells past the last named column would otherwise vanish silently
+    return ParsedFile(rows, [f"#{i}" for i in range(len(columns) + 1, longest + 1)])
+
+
+def parse(content: str, fmt: str, columns: list[str], separator: str, platform: str | None) -> ParsedFile:
+    if fmt == "json":
+        return _parse_json(content)
+    if fmt == "lines":
+        return _parse_lines(content, columns, separator, platform or "")
+    return _parse_csv(content)

@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { ApiError } from '@/core/api'
 import { describeError } from '@/core/i18n/errors'
-import { copyText, saveFile } from '@/core/platform'
+import { copyText, deleteAccountProfiles, isTauri, openAccountProfile, saveFile } from '@/core/platform'
 import { useFallbackInterval, useRealtimeEvent } from '@/core/realtime'
 import { accountKeys, accountsApi } from './api'
 import { exportFileName } from './lib'
@@ -63,6 +63,21 @@ export function useAccountActions() {
     onError: fail,
   })
 
+  const patchAccount = useMutation({
+    mutationFn: accountsApi.patch,
+    onSuccess: patch,
+    onError: fail,
+  })
+
+  const bulkUpdate = useMutation({
+    mutationFn: accountsApi.bulkUpdate,
+    onSuccess: ({ updated }) => {
+      toast.success(t('accounts.track.updated', { count: updated }))
+      return qc.invalidateQueries({ queryKey: accountKeys.all })
+    },
+    onError: fail,
+  })
+
   const logout = useMutation({
     mutationFn: accountsApi.logout,
     onSuccess: (a) => {
@@ -74,8 +89,9 @@ export function useAccountActions() {
 
   const remove = useMutation({
     mutationFn: accountsApi.remove,
-    onSuccess: ({ deleted }) => {
+    onSuccess: ({ deleted }, ids) => {
       toast.success(t('accounts.deleted', { count: deleted }))
+      if (isTauri) void deleteAccountProfiles(ids).catch(() => {})
       return qc.invalidateQueries({ queryKey: accountKeys.all })
     },
     onError: fail,
@@ -94,7 +110,29 @@ export function useAccountActions() {
     }
   }
 
-  return { create, runAction, bulkAction, logout, remove, copyPassword }
+  const copyTotp = async (id: string) => {
+    try {
+      const { code, remaining } = await accountsApi.totp(id)
+      // the clipboard can refuse; the code is still what the user came for
+      const copied = await copyText(code).then(
+        () => true,
+        () => false,
+      )
+      toast[copied ? 'success' : 'info'](t(copied ? 'accounts.track.totpCopied' : 'accounts.track.totpShown', { code, remaining }))
+    } catch (e) {
+      fail(e)
+    }
+  }
+
+  const openProfile = async (id: string, url: string) => {
+    try {
+      await openAccountProfile(id, url)
+    } catch (e) {
+      toast.error(t('common.error'), { description: e === 'chrome_not_found' ? t('accounts.track.noChrome') : String(e) })
+    }
+  }
+
+  return { create, runAction, bulkAction, patchAccount, bulkUpdate, logout, remove, copyPassword, copyTotp, openProfile }
 }
 
 /** Import and export. The file's content stays in the dialog, never in the query cache. */

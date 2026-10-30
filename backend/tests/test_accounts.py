@@ -92,8 +92,9 @@ def test_platforms_come_from_the_registry(client):
     listed = client.get("/api/accounts/platforms").json()
     assert [p["key"] for p in listed] == list(PLATFORMS)
     kiro = next(p for p in listed if p["key"] == "kiro")
-    assert kiro["credentials"] == ["password", "access_token", "refresh_token"]
-    assert kiro["actions"] == []  # nothing talks to a real platform yet
+    assert "refresh_token" in kiro["credentials"] and "totp_secret" in kiro["credentials"]
+    assert kiro["actions"] == []
+    assert [a["id"] for a in next(p for p in listed if p["key"] == "chatgpt")["actions"]] == ["check"]
 
 
 @dataclass(frozen=True)
