@@ -39,6 +39,15 @@ def test_env_dependent_defaults():
     assert not local.resolved_cookie_secure and prod.resolved_cookie_secure
 
 
+def test_blank_first_user_admin_means_unset(monkeypatch):
+    monkeypatch.setenv("XENMETA_FIRST_USER_ADMIN", "")  # as written by .env.example
+    assert Settings(env="local").resolved_first_user_admin
+    assert not Settings(**SAFE).resolved_first_user_admin
+
+    monkeypatch.setenv("XENMETA_FIRST_USER_ADMIN", "false")
+    assert not Settings(env="local").resolved_first_user_admin
+
+
 def test_production_accepts_key_file_or_desktop_autogen(tmp_path):
     key_file = tmp_path / "k"
     key_file.write_text("x")

@@ -108,6 +108,13 @@ class Settings(BaseSettings):
     def _csv(cls, v: object) -> object:
         return _split(v)
 
+    @field_validator("first_user_admin", mode="before")
+    @classmethod
+    def _blank_is_unset(cls, v: object) -> object:
+        # .env.example ships `XENMETA_FIRST_USER_ADMIN=`. Not env_ignore_empty: tests rely on an
+        # empty env var overriding a value in the developer's .env.
+        return None if v == "" else v
+
     @property
     def is_production(self) -> bool:
         return self.env == "production"
