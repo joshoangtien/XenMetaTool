@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useTranslation } from 'react-i18next'
-import { AppWindowMac, CreditCard, LogOut, RefreshCw, Search, Trash2, UsersRound, X } from 'lucide-react'
+import { AppWindowMac, CreditCard, Loader2, LogOut, Plus, RefreshCw, Search, Trash2, UsersRound, X } from 'lucide-react'
 import { useCan } from '@/core/auth'
 import { openExternal } from '@/core/platform'
 import { cn } from '@/shared/lib/utils'
@@ -16,11 +16,12 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Tabs, TabsList, TabsTrigger } from '@/shared/components/ui/tabs'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/shared/components/ui/tooltip'
 import { EmptyState, item, PageHeader } from '@/shared/components'
-import { AccountCell, ActionButton, LifecycleBadge, PasswordCell, PlanBadge, StateBadge, UsageBar } from './components/cells'
+import { AccountCell, ActionButton, LifecycleBadge, PasswordCell, PlanBadge, StateBadge, UsageBar, ValidityBadge } from './components/cells'
+import { AddDialog } from './components/add-dialog'
 import { DeleteDialog } from './components/delete-dialog'
 import { Pagination } from './components/pagination'
-import { useAccountActions, useAccountCounts, useAccounts } from './hooks'
-import { platformOf, platforms } from './platforms'
+import { useAccountActions, useAccountCounts, useAccounts, usePlatforms } from './hooks'
+import { actionIcon, actionLabel, platformOf } from './lib'
 
 const MotionCard = motion.create(Card)
 
@@ -29,8 +30,9 @@ export default function AccountsPage() {
   const [tab, setTab] = useState('all')
   const [query, setQuery] = useState('')
   const [selected, setSelected] = useState<Set<string>>(new Set())
-  const [syncing, setSyncing] = useState<Set<string>>(new Set())
+  const [running, setRunning] = useState<Set<string>>(new Set()) // `${account}:${action}`
   const [confirm, setConfirm] = useState<string[] | null>(null)
+  const [adding, setAdding] = useState(false)
   const [page, setPage] = useState(0)
   const [pageSize, setPageSize] = useState(50)
   const now = useNow()
@@ -39,7 +41,8 @@ export default function AccountsPage() {
   const canDelete = can('accounts.delete')
   const list = useAccounts(tab)
   const { data: counts = {} } = useAccountCounts()
-  const { sync, logout, remove, copyPassword } = useAccountActions()
+  const { data: platforms = [] } = usePlatforms()
+  const { create, runAction, logout, remove, copyPassword } = useAccountActions()
   const accounts = useMemo(() => list.data ?? [], [list.data])
   const loading = list.isPending
 
@@ -80,12 +83,13 @@ export default function AccountsPage() {
     setSelected(new Set())
   }
 
-  const doSync = async (id: string) => {
-    setSyncing((s) => new Set(s).add(id))
-    await Promise.allSettled([sync.mutateAsync(id), new Promise((r) => setTimeout(r, 500))]) // keep the spin visible
-    setSyncing((s) => {
+  const doAction = async (id: string, action: string) => {
+    const key = `${id}:${action}`
+    setRunning((s) => new Set(s).add(key))
+    await runAction.mutateAsync({ id, action }).catch(() => {}) // reported by the mutation
+    setRunning((s) => {
       const n = new Set(s)
-      n.delete(id)
+      n.delete(key)
       return n
     })
   }
@@ -105,9 +109,16 @@ export default function AccountsPage() {
         title={t('accounts.title')}
         description={t('accounts.subtitle')}
         actions={
-          <Button variant="outline" onClick={() => void list.refetch()} disabled={list.isFetching} className="rounded-xl">
-            <RefreshCw className={cn(list.isFetching && 'animate-spin')} /> {t('accounts.refresh')}
-          </Button>
+          <>
+            <Button variant="outline" onClick={() => void list.refetch()} disabled={list.isFetching} className="rounded-xl">
+              <RefreshCw className={cn(list.isFetching && 'animate-spin')} /> {t('accounts.refresh')}
+            </Button>
+            {canWrite && platforms.length > 0 && (
+              <Button onClick={() => setAdding(true)} className="rounded-xl">
+                <Plus /> {t('accounts.add')}
+              </Button>
+            )}
+          </>
         }
       />
 
@@ -116,9 +127,9 @@ export default function AccountsPage() {
         <div className="flex flex-wrap items-center justify-between gap-3 border-b px-4 py-3">
           <Tabs value={tab} onValueChange={changeTab} className="max-w-full overflow-x-auto overflow-y-hidden">
             <TabsList className="h-9">
-              {[{ key: 'all', label: t('accounts.all'), dot: '' }, ...platforms].map((p) => (
+              {[{ key: 'all', label: t('accounts.all'), color: '' }, ...platforms].map((p) => (
                 <TabsTrigger key={p.key} value={p.key} className="gap-1.5 px-3 text-xs">
-                  {p.dot && <span className={cn('size-1.5 rounded-full', p.dot)} />}
+                  {p.color && <span className="size-1.5 rounded-full" style={{ backgroundColor: p.color }} />}
                   {p.label}
                   <span className="rounded bg-muted px-1 text-[10px] text-muted-foreground tabular-nums">{counts[p.key] ?? 0}</span>
                 </TabsTrigger>
@@ -182,6 +193,7 @@ export default function AccountsPage() {
                 <TableHead>{t('accounts.colPassword')}</TableHead>
                 <TableHead>{t('accounts.colType')}</TableHead>
                 <TableHead>{t('accounts.colState')}</TableHead>
+                <TableHead>{t('accounts.colValidity')}</TableHead>
                 <TableHead>{t('accounts.colUsage')}</TableHead>
                 <TableHead>{t('accounts.colLifecycle')}</TableHead>
                 <TableHead>{t('accounts.colTime')}</TableHead>
@@ -192,7 +204,7 @@ export default function AccountsPage() {
             <TableBody key={`${tab}-${current}-${pageSize}`}>
               <AnimatePresence initial={false}>
                 {pageRows.map((a) => {
-                  const p = platformOf(a.platform)
+                  const p = platformOf(platforms, a.platform)
                   const isSel = selected.has(a.id)
                   return (
                     <motion.tr
@@ -211,7 +223,7 @@ export default function AccountsPage() {
                         </TableCell>
                       )}
                       <TableCell className="max-w-56">
-                        <AccountCell account={a} showPlatform={showPlatform} />
+                        <AccountCell account={a} platform={p} showPlatform={showPlatform} />
                       </TableCell>
                       <TableCell>
                         <PasswordCell account={a} onCopy={can('accounts.reveal_password') ? copyPassword : undefined} />
@@ -221,6 +233,9 @@ export default function AccountsPage() {
                       </TableCell>
                       <TableCell>
                         <StateBadge state={a.state} />
+                      </TableCell>
+                      <TableCell>
+                        <ValidityBadge account={a} />
                       </TableCell>
                       <TableCell>
                         <UsageBar value={a.usage} />
@@ -242,25 +257,32 @@ export default function AccountsPage() {
                         <div className="flex justify-end gap-0.5">
                           {canWrite && (
                             <>
-                              <ActionButton label={t('accounts.sync')} onClick={() => doSync(a.id)}>
-                                <RefreshCw className={cn(syncing.has(a.id) && 'animate-spin')} />
-                              </ActionButton>
+                              {p.actions.map((action) => {
+                                const Icon = actionIcon(action.id)
+                                return (
+                                  <ActionButton key={action.id} label={actionLabel(action, i18n.language)} onClick={() => void doAction(a.id, action.id)}>
+                                    {running.has(`${a.id}:${action.id}`) ? <Loader2 className="animate-spin" /> : <Icon />}
+                                  </ActionButton>
+                                )
+                              })}
                               <ActionButton label={t('accounts.logout')} onClick={() => logout.mutate(a.id)}>
                                 <LogOut />
                               </ActionButton>
                             </>
                           )}
-                          {a.lifecycle === 'paid' ? (
+                          {a.lifecycle === 'paid' || !p.billing_url ? (
                             // empty slot keeps the icons lined up with the rows that still show it
                             <span aria-hidden className="size-8 shrink-0" />
                           ) : (
-                            <ActionButton label={t('accounts.pay')} onClick={() => openExternal(p.billingUrl)}>
+                            <ActionButton label={t('accounts.pay')} onClick={() => openExternal(p.billing_url)}>
                               <CreditCard />
                             </ActionButton>
                           )}
-                          <ActionButton label={t('accounts.openBrowser')} onClick={() => openExternal(p.url)}>
-                            <AppWindowMac />
-                          </ActionButton>
+                          {p.url && (
+                            <ActionButton label={t('accounts.openBrowser')} onClick={() => openExternal(p.url)}>
+                              <AppWindowMac />
+                            </ActionButton>
+                          )}
                           {canDelete && (
                             <ActionButton danger label={t('accounts.delete')} onClick={() => setConfirm([a.id])}>
                               <Trash2 />
@@ -292,6 +314,15 @@ export default function AccountsPage() {
         )}
       </MotionCard>
 
+      {adding && (
+        <AddDialog
+          platforms={platforms}
+          initial={tab}
+          pending={create.isPending}
+          onClose={() => setAdding(false)}
+          onSubmit={(body) => create.mutate(body, { onSuccess: () => setAdding(false) })}
+        />
+      )}
       <DeleteDialog
         count={confirm?.length ?? 0}
         open={!!confirm}

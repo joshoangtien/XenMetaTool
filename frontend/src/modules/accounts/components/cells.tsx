@@ -1,14 +1,14 @@
 import { useState, type ReactNode } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useTranslation } from 'react-i18next'
-import { BadgeCheck, Check, Copy, CreditCard, Crown, KeyRound, Loader2, Lock, ShieldCheck } from 'lucide-react'
+import { BadgeCheck, Check, CircleHelp, CircleX, Copy, CreditCard, Crown, KeyRound, Loader2, Lock, ShieldCheck } from 'lucide-react'
+import { dateTime } from '@/shared/lib/format'
 import { cn } from '@/shared/lib/utils'
 import { Badge } from '@/shared/components/ui/badge'
 import { Button } from '@/shared/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/shared/components/ui/tooltip'
 import { hash } from '../lib'
-import { platformOf } from '../platforms'
-import type { Account } from '../types'
+import type { Account, Platform } from '../types'
 
 const GRADIENTS = [
   'from-violet-500 to-fuchsia-500',
@@ -19,8 +19,7 @@ const GRADIENTS = [
   'from-cyan-500 to-blue-500',
 ]
 
-export function AccountCell({ account, showPlatform }: { account: Account; showPlatform: boolean }) {
-  const p = platformOf(account.platform)
+export function AccountCell({ account, platform: p, showPlatform }: { account: Account; platform: Platform; showPlatform: boolean }) {
   const initials = account.email.slice(0, 2).toUpperCase()
   return (
     <div className="flex min-w-0 items-center gap-3">
@@ -33,7 +32,7 @@ export function AccountCell({ account, showPlatform }: { account: Account; showP
         >
           {initials}
         </div>
-        <span className={cn('absolute -right-0.5 -bottom-0.5 size-3 rounded-full ring-2 ring-card', p.dot)} title={p.label} />
+        <span className="absolute -right-0.5 -bottom-0.5 size-3 rounded-full ring-2 ring-card" style={{ backgroundColor: p.color }} title={p.label} />
       </div>
       <div className="min-w-0">
         <div className="truncate font-medium" title={account.email}>
@@ -49,13 +48,26 @@ export function AccountCell({ account, showPlatform }: { account: Account; showP
 export function PasswordCell({ account, onCopy }: { account: Account; onCopy?: (id: string) => Promise<boolean> }) {
   const { t } = useTranslation()
   const [copied, setCopied] = useState(false)
+  const tokens = account.credentials.filter((k) => k !== 'password')
+  const tokenBadge = tokens.length > 0 && (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <span className="inline-flex cursor-default items-center gap-1 rounded-md bg-muted px-1.5 py-0.5 text-[10px] font-medium whitespace-nowrap text-muted-foreground">
+          <KeyRound className="size-3" /> {t('accounts.tokens', { n: tokens.length })}
+        </span>
+      </TooltipTrigger>
+      <TooltipContent>{tokens.map((k) => t(`accounts.cred.${k}`)).join(', ')}</TooltipContent>
+    </Tooltip>
+  )
 
   if (!account.has_password) {
     return (
-      <span className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-        <ShieldCheck className="size-3.5 text-info" />
-        {t('accounts.oauth')}
-      </span>
+      tokenBadge || (
+        <span className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+          <ShieldCheck className="size-3.5 text-info" />
+          {t('accounts.oauth')}
+        </span>
+      )
     )
   }
 
@@ -89,7 +101,33 @@ export function PasswordCell({ account, onCopy }: { account: Account; onCopy?: (
           <TooltipContent>{t('accounts.copy')}</TooltipContent>
         </Tooltip>
       )}
+      {tokenBadge}
     </div>
+  )
+}
+
+export function ValidityBadge({ account }: { account: Account }) {
+  const { t, i18n } = useTranslation()
+  const { validity, checked_at, expires_at, check_error } = account
+  const { cls, Icon } = {
+    unknown: { cls: 'border-border bg-muted text-muted-foreground', Icon: CircleHelp },
+    valid: { cls: 'border-success/25 bg-success/10 text-success', Icon: ShieldCheck },
+    invalid: { cls: 'border-destructive/25 bg-destructive/10 text-destructive', Icon: CircleX },
+  }[validity]
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Badge variant="outline" className={cn('cursor-default gap-1', cls)}>
+          <Icon /> {t(`accounts.validity.${validity}`)}
+          {check_error && <span aria-hidden className="size-1.5 rounded-full bg-warning" />}
+        </Badge>
+      </TooltipTrigger>
+      <TooltipContent className="max-w-xs">
+        <div>{checked_at ? t('accounts.checkedAt', { time: dateTime(checked_at, i18n.language) }) : t('accounts.neverChecked')}</div>
+        {expires_at && <div>{t('accounts.expiresAt', { time: dateTime(expires_at, i18n.language) })}</div>}
+        {check_error && <div>{check_error}</div>}
+      </TooltipContent>
+    </Tooltip>
   )
 }
 
