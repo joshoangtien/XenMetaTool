@@ -40,7 +40,7 @@ Thứ tự ưu tiên khi đọc: biến môi trường của process → `.env.<
 
 ### Yêu cầu
 
-Node 22 + pnpm 10, Python 3.11+ với [`uv`](https://docs.astral.sh/uv/), Rust (chỉ cần khi build app desktop), Docker (tuỳ chọn).
+Node 24 LTS + pnpm 12, Python 3.11+ (khuyên dùng 3.14) với [`uv`](https://docs.astral.sh/uv/), Rust (chỉ cần khi build app desktop), Docker (tuỳ chọn).
 
 ```bash
 pnpm setup        # cài dependency của root, frontend và backend
@@ -141,6 +141,8 @@ pnpm check:tauri      # cargo fmt + clippy
 
 CI (`.github/workflows/ci.yml`) chạy tất cả các bước trên, kiểm tra migration khớp với model (`alembic check`), audit dependency và build Docker image.
 
+> pnpm 12 mặc định từ chối các gói vừa publish dưới 24 giờ (`minimumReleaseAge`), để chống gói độc hại kịp bị gỡ trước khi bạn cài phải. Nếu `pnpm install` báo `ERR_PNPM_MINIMUM_RELEASE_AGE_VIOLATION`, hãy chờ hoặc chạy `pnpm clean --lockfile && pnpm install` để resolve sang bản cũ hơn. Đừng tắt policy này.
+>
 > Frontend dùng TypeScript 7 (`tsc`, bản native) để typecheck. Gói `typescript` trong `devDependencies` được alias sang TS 6 chỉ để typescript-eslint dùng (TS 7 chưa có JS API).
 
 ---

@@ -1,12 +1,12 @@
 # syntax=docker/dockerfile:1
-FROM python:3.13-slim AS build
-RUN pip install --no-cache-dir uv==0.11.32
+FROM python:3.14-slim AS build
+RUN pip install --no-cache-dir uv==0.13.6
 ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=never
 WORKDIR /app
 COPY pyproject.toml uv.lock ./
 RUN --mount=type=cache,target=/root/.cache/uv uv sync --frozen --no-dev --extra server
 
-FROM python:3.13-slim
+FROM python:3.14-slim
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PATH=/app/.venv/bin:$PATH \
     XENMETA_HOST=0.0.0.0 XENMETA_PORT=18600 XENMETA_DATA_DIR=/data
 RUN useradd --system --uid 10001 --no-create-home xenmeta && mkdir /data && chown xenmeta /data
