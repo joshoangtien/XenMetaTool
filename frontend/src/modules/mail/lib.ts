@@ -36,11 +36,13 @@ export const filterCounts = (list: MailMessage[]) =>
  */
 export function emailDocument(body: string): string {
   // a <meta refresh> could still navigate the frame; <base> could redirect links — drop both
-  const safe = body.replace(/<meta\b[^>]*>/gi, '').replace(/<base\b[^>]*>/gi, '')
+  const safe = /<[a-z!/][^>]*>/i.test(body)
+    ? body.replace(/<meta\b[^>]*>/gi, '').replace(/<base\b[^>]*>/gi, '')
+    : `<pre>${body.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</pre>` // plain text mail
   return `<!doctype html><html><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: cid:; style-src 'unsafe-inline'; font-src data:">
 <base target="_blank">
-<style>body{margin:0;padding:16px;font:14px/1.55 system-ui,-apple-system,Segoe UI,sans-serif;color:#18181b;background:#fff;word-break:break-word}img{max-width:100%;height:auto}table{max-width:100%}</style>
+<style>body{margin:0;padding:16px;font:14px/1.55 system-ui,-apple-system,Segoe UI,sans-serif;color:#18181b;background:#fff;word-break:break-word}img{max-width:100%;height:auto}table{max-width:100%}pre{margin:0;font:inherit;white-space:pre-wrap}</style>
 </head><body>${safe}</body></html>`
 }
 

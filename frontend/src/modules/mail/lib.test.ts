@@ -42,4 +42,10 @@ describe('mail lib', () => {
     expect(doc).not.toContain('evil.example')
     expect(doc).toContain('<p>hi</p>')
   })
+
+  it('keeps line breaks in plain text mail and escapes it', () => {
+    const doc = emailDocument('Hello\n1 < 2 & 3')
+    expect(doc).toContain('<pre>Hello\n1 &lt; 2 &amp; 3</pre>')
+    expect(emailDocument('<p><b>bold</b></p>')).toContain('<p><b>bold</b></p>')
+  })
 })
