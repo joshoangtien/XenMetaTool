@@ -9,7 +9,8 @@ BACKEND = Path(__file__).resolve().parent.parent
 
 def alembic(data_dir: Path, *args: str) -> None:
     env = {**os.environ, "XENMETA_DATA_DIR": str(data_dir)}
-    subprocess.run([sys.executable, "-m", "alembic", *args], cwd=BACKEND, env=env, check=True, capture_output=True)
+    command = [sys.executable, "-m", "alembic", *args]
+    subprocess.run(command, cwd=BACKEND, env=env, check=True, capture_output=True)  # noqa: S603 — fixed arguments
 
 
 def test_going_down_and_up_keeps_rows_that_reference_rebuilt_tables(tmp_path):
@@ -28,7 +29,8 @@ def test_going_down_and_up_keeps_rows_that_reference_rebuilt_tables(tmp_path):
             " values ('a1', 'password', 'enc:v1:x', '2026-01-01 00:00:00.000000')"
         )
         c.execute(
-            "insert into task (id, name, job, params, status, progress, created_at, attempt, max_attempts, locks, state)"
+            "insert into task"
+            " (id, name, job, params, status, progress, created_at, attempt, max_attempts, locks, state)"
             " values ('t1', 'n', 'demo', '{}', 'done', 100, '2026-01-01 00:00:00.000000', 1, 1, '[]', '{}')"
         )
         c.execute("insert into task_log (task_id, seq, line, ts) values ('t1', 1, 'x', '2026-01-01 00:00:00.000000')")
