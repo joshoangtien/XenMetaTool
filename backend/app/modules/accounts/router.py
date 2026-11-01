@@ -4,6 +4,7 @@ from sqlmodel import Session
 from app.core.errors import AppError
 from app.db import get_session
 from app.modules.accounts import service, totp, transfer
+from app.modules.accounts.catalog_router import router as catalog_router
 from app.modules.accounts.jobs import account_lock
 from app.modules.accounts.models import Account
 from app.modules.accounts.platforms import PLATFORMS, CredentialKind, PlatformError
@@ -29,6 +30,7 @@ from app.modules.tasks.models import task_view
 from app.modules.tasks.runner import runner
 
 router = APIRouter(prefix="/accounts", tags=["accounts"])
+router.include_router(catalog_router)
 
 MAX_PREVIEW_ERRORS = 50
 

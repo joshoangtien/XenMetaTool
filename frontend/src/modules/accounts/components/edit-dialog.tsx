@@ -4,26 +4,40 @@ import { Button } from '@/shared/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/shared/components/ui/dialog'
 import { Input } from '@/shared/components/ui/input'
 import { Label } from '@/shared/components/ui/label'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/shared/components/ui/select'
 import { parseTags } from '../lib'
+import type { AccountCategory } from '../types'
+
+const NONE = 'none'
+const KEEP = 'keep'
 
 type Props = {
   title: string
   /** undefined: tags only (bulk), where a shared note makes no sense */
   note?: string
   tags: string[]
+  /** The account's platform's categories; empty hides the field. */
+  categories: AccountCategory[]
+  /** undefined: bulk, where leaving the field alone keeps each account's category */
+  categoryId?: string | null
   pending: boolean
   onClose: () => void
-  onSubmit: (values: { tags: string[]; note?: string }) => void
+  onSubmit: (values: { tags: string[]; note?: string; category_id?: string | null }) => void
 }
 
-export function EditDialog({ title, note, tags, pending, onClose, onSubmit }: Props) {
+export function EditDialog({ title, note, tags, categories, categoryId, pending, onClose, onSubmit }: Props) {
   const { t } = useTranslation()
   const [tagText, setTagText] = useState(tags.join('; '))
   const [noteText, setNoteText] = useState(note ?? '')
+  const [category, setCategory] = useState(categoryId === undefined ? KEEP : (categoryId ?? NONE))
 
   const submit = (e: FormEvent) => {
     e.preventDefault()
-    onSubmit({ tags: parseTags(tagText), ...(note === undefined ? {} : { note: noteText }) })
+    onSubmit({
+      tags: parseTags(tagText),
+      ...(note === undefined ? {} : { note: noteText }),
+      ...(category === KEEP ? {} : { category_id: category === NONE ? null : category }),
+    })
   }
 
   return (
@@ -34,6 +48,25 @@ export function EditDialog({ title, note, tags, pending, onClose, onSubmit }: Pr
             <DialogTitle>{title}</DialogTitle>
             <DialogDescription>{t('accounts.track.tagsHint')}</DialogDescription>
           </DialogHeader>
+          {categories.length > 0 && (
+            <div className="grid gap-2">
+              <Label htmlFor="ed-category">{t('accounts.track.category')}</Label>
+              <Select value={category} onValueChange={setCategory}>
+                <SelectTrigger id="ed-category" className="w-full rounded-xl">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {categoryId === undefined && <SelectItem value={KEEP}>{t('accounts.track.keepCategory')}</SelectItem>}
+                  <SelectItem value={NONE}>{t('accounts.track.noCategory')}</SelectItem>
+                  {categories.map((c) => (
+                    <SelectItem key={c.id} value={c.id}>
+                      {c.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          )}
           <div className="grid gap-2">
             <Label htmlFor="ed-tags">{t('accounts.track.tags')}</Label>
             <Input id="ed-tags" autoComplete="off" value={tagText} onChange={(e) => setTagText(e.target.value)} className="rounded-xl" />

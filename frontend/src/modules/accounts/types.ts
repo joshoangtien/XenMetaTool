@@ -1,4 +1,3 @@
-export type Plan = 'free' | 'premium' | 'api_key'
 export type AccountState = 'in_use' | 'locked'
 export type Lifecycle = 'active' | 'creating' | 'paying' | 'paid'
 export type Validity = 'unknown' | 'valid' | 'expired' | 'invalid' | 'banned'
@@ -11,7 +10,7 @@ export type Account = {
   email: string
   has_password: boolean
   credentials: CredentialKind[]
-  plan: Plan
+  plan: string
   state: AccountState
   usage: number
   lifecycle: Lifecycle
@@ -25,6 +24,7 @@ export type Account = {
   check_error: string | null
   tags: string[]
   note: string
+  category_id: string | null
 }
 
 export type PlatformAction = { id: string; labels: Record<string, string> }
@@ -40,9 +40,13 @@ export type Platform = {
   actions: PlatformAction[]
 }
 
-export type NewAccount = { platform: string; email: string; plan: Plan; credentials: Partial<Record<CredentialKind, string>> }
-export type AccountPatch = { validity?: Validity; status_reason?: string; tags?: string[]; note?: string }
-export type BulkUpdate = { ids: string[]; validity?: Validity; add_tags?: string[]; remove_tags?: string[] }
+export type AccountType = { key: string; label: string; color: string }
+export type AccountCategory = { id: string; platform: string; name: string }
+export type Catalog = { types: AccountType[]; categories: AccountCategory[] }
+
+export type NewAccount = { platform: string; email: string; plan: string; category_id: string | null; credentials: Partial<Record<CredentialKind, string>> }
+export type AccountPatch = { validity?: Validity; status_reason?: string; tags?: string[]; note?: string; category_id?: string | null }
+export type BulkUpdate = { ids: string[]; validity?: Validity; add_tags?: string[]; remove_tags?: string[]; category_id?: string | null }
 
 export type Counts = Record<string, number>
 

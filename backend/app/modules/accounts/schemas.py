@@ -1,18 +1,36 @@
 from datetime import datetime
 from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, BeforeValidator, ConfigDict, EmailStr, Field, StringConstraints, model_validator
+from pydantic import (
+    BaseModel,
+    BeforeValidator,
+    ConfigDict,
+    EmailStr,
+    Field,
+    StringConstraints,
+    field_validator,
+    model_validator,
+)
 
 from app.db import utcnow
 from app.modules.accounts import totp
-from app.modules.accounts.models import Account
-from app.modules.accounts.platforms import CREDENTIAL_KINDS, PLATFORMS, CredentialKind, PlatformPlugin, Validity
+from app.modules.accounts.models import Account, AccountCategory, AccountType
+from app.modules.accounts.platforms import (
+    ACCOUNT_TYPES,
+    CREDENTIAL_KINDS,
+    PLATFORMS,
+    CredentialKind,
+    PlatformPlugin,
+    Validity,
+)
 
 MAX_IMPORT_CHARS = 20_000_000
 MAX_NOTE = 2000
 MAX_TAGS = 30
-LINE_COLUMNS = ("email", *CREDENTIAL_KINDS, "plan", "tags", "note", "ignore")
-Plan = Literal["free", "premium", "api_key"]
+LINE_COLUMNS = ("email", *CREDENTIAL_KINDS, "plan", "category", "tags", "note", "ignore")
+Key = Annotated[str, StringConstraints(pattern=r"^[a-z0-9_-]{1,40}$")]
+Color = Annotated[str, StringConstraints(pattern=r"^#[0-9a-fA-F]{6}$")]
+Label = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=60)]
 Secret = Annotated[str, StringConstraints(min_length=1, max_length=16_384)]  # session cookies can be long
 
 
@@ -52,6 +70,7 @@ class AccountOut(BaseModel):
     check_error: str | None
     tags: list[str]
     note: str
+    category_id: str | None
 
     @classmethod
     def of(cls, a: Account, kinds: list[str]) -> "AccountOut":
@@ -62,15 +81,18 @@ class AccountIn(BaseModel):
     platform: str
     email: EmailStr
     credentials: dict[CredentialKind, Secret] = Field(default_factory=dict)
-    plan: Plan = "free"
+    plan: str = "free"
     tags: Tags = Field(default_factory=list)
     note: str = Field(default="", max_length=MAX_NOTE)
+    category_id: str | None = None
 
     @model_validator(mode="after")
     def _known_to_platform(self) -> "AccountIn":
         plugin = PLATFORMS.get(self.platform)
         if plugin is None:
             raise ValueError(f"Unknown platform {self.platform!r}")
+        if self.plan not in ACCOUNT_TYPES:
+            raise ValueError(f"Unknown account type {self.plan!r}")
         unsupported = set(self.credentials) - set(plugin.credentials)
         if unsupported:
             raise ValueError(f"{plugin.label} does not use: {', '.join(sorted(unsupported))}")
@@ -86,6 +108,7 @@ class AccountPatch(BaseModel):
     status_reason: str | None = Field(default=None, max_length=500)
     tags: Tags | None = None
     note: str | None = Field(default=None, max_length=MAX_NOTE)
+    category_id: str | None = None  # null clears it, leaving it out keeps it
 
 
 class BulkUpdateIn(BaseModel):
@@ -94,6 +117,7 @@ class BulkUpdateIn(BaseModel):
     status_reason: str | None = Field(default=None, max_length=500)
     add_tags: Tags = Field(default_factory=list)
     remove_tags: Tags = Field(default_factory=list)
+    category_id: str | None = None  # null clears it, leaving it out keeps it
 
 
 class ImportRow(AccountIn):
@@ -112,6 +136,7 @@ class ImportRow(AccountIn):
     checked_at: datetime | None = None
     last_alive_at: datetime | None = None
     check_error: str | None = Field(default=None, max_length=500)
+    category: str | None = None  # by name: ids mean nothing in a file
 
 
 Format = Literal["json", "csv", "lines"]  # lines: `email|pass|2FA|...`, one account per line, no header
@@ -164,6 +189,42 @@ class ImportResult(BaseModel):
     updated: int
     skipped: int
     invalid: int
+
+
+class PlatformDefIn(BaseModel):
+    key: Key
+    label: Label
+    color: Color
+    url: str = Field(default="", max_length=500)
+    billing_url: str = Field(default="", max_length=500)
+    credentials: list[CredentialKind] = Field(default_factory=list)
+    position: int = Field(default=0, ge=0, le=100_000)
+
+    @field_validator("url", "billing_url")
+    @classmethod
+    def _web_only(cls, value: str) -> str:
+        # these get opened in a browser
+        if value and not value.startswith(("https://", "http://")):
+            raise ValueError("Must start with http:// or https://")
+        return value
+
+
+class TypeIn(BaseModel):
+    key: Key
+    label: Label
+    color: Color
+    position: int = Field(default=0, ge=0, le=100_000)
+
+
+class CategoryIn(BaseModel):
+    platform: Key
+    name: Label
+    position: int = Field(default=0, ge=0, le=100_000)
+
+
+class CatalogOut(BaseModel):
+    types: list[AccountType]
+    categories: list[AccountCategory]
 
 
 class CredentialIn(BaseModel):

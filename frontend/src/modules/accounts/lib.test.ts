@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { actionLabel, allTags, defaultColumns, exportFileName, fileFormatOf, filterAccounts, hash, importWrites, lineCellCount, pageNumbers, parseTags, platformOf, sharedActions, sortAccounts, summarize } from './lib'
+import { actionLabel, allTags, defaultColumns, exportFileName, fileFormatOf, filterAccounts, hash, importWrites, lineCellCount, pageNumbers, parseTags, platformOf, sharedActions, sortAccounts, summarize, typeOf } from './lib'
 
 describe('pageNumbers', () => {
   it('lists every page when there are few', () => {
@@ -67,11 +67,11 @@ describe('sharedActions', () => {
 })
 
 describe('tracking helpers', () => {
-  const a = { email: 'a@x.io', note: 'from Linh', tags: ['b1', 'vip'], validity: 'valid' as const, checked_at: '2026-10-02T00:00:00Z' }
-  const b = { email: 'b@x.io', note: '', tags: ['b1'], validity: 'banned' as const, checked_at: '2026-10-01T00:00:00Z' }
-  const c = { email: 'c@x.io', note: '', tags: [], validity: 'unknown' as const, checked_at: null }
+  const a = { email: 'a@x.io', note: 'from Linh', tags: ['b1', 'vip'], validity: 'valid' as const, checked_at: '2026-10-02T00:00:00Z', category_id: 'c1' }
+  const b = { email: 'b@x.io', note: '', tags: ['b1'], validity: 'banned' as const, checked_at: '2026-10-01T00:00:00Z', category_id: null }
+  const c = { email: 'c@x.io', note: '', tags: [], validity: 'unknown' as const, checked_at: null, category_id: null }
   const all = [a, b, c]
-  const none = { query: '', validity: 'all', tag: '' } as const
+  const none = { query: '', validity: 'all', tag: '', category: '' } as const
 
   it('counts each status, and what was never checked', () => {
     expect(summarize(all)).toMatchObject({ total: 3, valid: 1, banned: 1, unknown: 1, expired: 0, unchecked: 1 })
@@ -82,12 +82,18 @@ describe('tracking helpers', () => {
     expect(filterAccounts(all, { ...none, tag: 'vip' })).toEqual([a])
     expect(filterAccounts(all, { ...none, query: 'LINH' })).toEqual([a])
     expect(filterAccounts(all, { ...none, query: 'b1' })).toEqual([a, b])
+    expect(filterAccounts(all, { ...none, category: 'c1' })).toEqual([a])
     expect(filterAccounts(all, none)).toEqual(all)
   })
 
   it('puts the never checked first, then the longest ago', () => {
     expect(sortAccounts(all, 'stalest')).toEqual([c, b, a])
     expect(sortAccounts(all, 'recent')).toBe(all)
+  })
+
+  it('shows the raw key for a type that is gone', () => {
+    expect(typeOf([{ key: 'free', label: 'FREE', color: '#000' }], 'free').label).toBe('FREE')
+    expect(typeOf([], 'team').label).toBe('team')
   })
 
   it('lists tags once, sorted', () => {

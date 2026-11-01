@@ -1,5 +1,5 @@
 import { api, ApiError, apiFetch } from '@/core/api'
-import type { Account, Counts, CredentialKind, AccountPatch, BulkUpdate, ExportBody, ImportBody, ImportPreview, ImportResult, ImportSource, NewAccount, Platform } from './types'
+import type { Account, Catalog, Counts, CredentialKind, AccountPatch, BulkUpdate, ExportBody, ImportBody, ImportPreview, ImportResult, ImportSource, NewAccount, Platform } from './types'
 
 const enc = encodeURIComponent
 const TRANSFER_TIMEOUT = 120_000 // a file can hold thousands of accounts
@@ -8,6 +8,7 @@ export const accountsApi = {
   list: (platform: string) => api<Account[]>(platform === 'all' ? '/accounts' : `/accounts?platform=${enc(platform)}`),
   counts: () => api<Counts>('/accounts/counts'),
   platforms: () => api<Platform[]>('/accounts/platforms'),
+  catalog: () => api<Catalog>('/accounts/catalog'),
   create: (body: NewAccount) => api<Account>('/accounts', { method: 'POST', json: body }),
   credential: (id: string, kind: CredentialKind) => api<{ value: string }>(`/accounts/${enc(id)}/credentials/${kind}`),
   runAction: ({ id, action }: { id: string; action: string }) =>
@@ -34,4 +35,5 @@ export const accountKeys = {
   counts: () => [...accountKeys.all, 'counts'] as const,
   // not under `all`: account events invalidate that, and the plugin list doesn't change with them
   platforms: () => ['account-platforms'] as const,
+  catalog: () => ['account-catalog'] as const,
 }

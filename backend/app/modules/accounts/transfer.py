@@ -27,13 +27,15 @@ FIELDS = (
     "check_error",
     "tags",
     "note",
+    "category",
 )
 REQUIRED_COLUMNS = {"platform", "email"}
 FORMULA_START = ("=", "+", "-", "@", "\t", "\r")
 
 
-def to_row(a: Account, credentials: dict[str, str] | None = None) -> dict[str, Any]:
+def to_row(a: Account, categories: dict[str, str], credentials: dict[str, str] | None = None) -> dict[str, Any]:
     row = a.model_dump(mode="json", include=set(FIELDS))
+    row["category"] = categories.get(a.category_id or "")
     if credentials is not None:
         row["credentials"] = credentials
     return row

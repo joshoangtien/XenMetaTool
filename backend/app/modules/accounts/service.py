@@ -8,9 +8,9 @@ from pydantic import ValidationError
 from sqlmodel import Session, col, func, select
 
 from app.db import new_id, utcnow
-from app.modules.accounts import totp, transfer
-from app.modules.accounts.models import Account, AccountCredential
-from app.modules.accounts.platforms import PLATFORMS, AccountView, ActionResult, PlatformError
+from app.modules.accounts import catalog, totp, transfer
+from app.modules.accounts.models import Account, AccountCategory, AccountCredential
+from app.modules.accounts.platforms import ACCOUNT_TYPES, PLATFORMS, AccountView, ActionResult, PlatformError
 from app.modules.accounts.schemas import MAX_TAGS, AccountIn, AccountPatch, BulkUpdateIn, ImportIn, ImportRow
 from app.modules.tasks.models import Task
 from app.modules.tasks.runner import classify, runner
@@ -29,6 +29,14 @@ def _changed(action: str, ids: list[str]) -> None:
     get_bus().publish("accounts.changed", {"action": action, "ids": ids})
 
 
+def counts_changed() -> None:
+    get_cache().delete(COUNTS_KEY)
+
+
+def account_list_changed() -> None:
+    _changed("updated", [])
+
+
 def list_accounts(s: Session, platform: str | None = None) -> list[Account]:
     q = select(Account).order_by(Account.used_since.desc())
     if platform:
@@ -45,6 +53,7 @@ def counts(s: Session) -> dict[str, int]:
 
 
 def create(s: Session, body: AccountIn) -> Account:
+    catalog.check_category(s, body.platform, body.category_id)
     a = Account(id=new_id(), **body.model_dump(exclude={"credentials"}))
     s.add(a)
     s.flush()  # the credentials reference this row
@@ -129,6 +138,9 @@ def patch_account(s: Session, a: Account, body: AccountPatch) -> Account:
         a.tags = body.tags
     if body.note is not None:
         a.note = body.note
+    if "category_id" in body.model_fields_set:
+        catalog.check_category(s, a.platform, body.category_id)
+        a.category_id = body.category_id
     s.add(a)
     s.commit()
     s.refresh(a)
@@ -139,6 +151,9 @@ def patch_account(s: Session, a: Account, body: AccountPatch) -> Account:
 def bulk_update(s: Session, body: BulkUpdateIn) -> int:
     rows = s.exec(select(Account).where(col(Account.id).in_(body.ids))).all()
     for a in rows:
+        if "category_id" in body.model_fields_set:
+            catalog.check_category(s, a.platform, body.category_id)
+            a.category_id = body.category_id
         if body.validity is not None:
             _mark(a, body.validity, body.status_reason)
         if body.add_tags or body.remove_tags:
@@ -162,8 +177,9 @@ def export_rows(
     if platform:
         q = q.where(Account.platform == platform)
     accounts = s.exec(q).all()
+    names = {c.id: c.name for c in s.exec(select(AccountCategory)).all()}
     if not with_secrets:
-        return [transfer.to_row(a) for a in accounts]
+        return [transfer.to_row(a, names) for a in accounts]
 
     wanted = {a.id for a in accounts}
     secrets: dict[str, dict[str, str]] = {}
@@ -172,7 +188,7 @@ def export_rows(
             secrets.setdefault(c.account_id, {})[c.kind] = c.value
     # audit trail: who took which secrets out — never the secrets themselves
     log.warning("user %s exported %d accounts with their secrets", by, len(accounts))
-    return [transfer.to_row(a, secrets.get(a.id, {})) for a in accounts]
+    return [transfer.to_row(a, names, secrets.get(a.id, {})) for a in accounts]
 
 
 @dataclass
@@ -184,6 +200,7 @@ class ImportPlan:
     duplicates: list[tuple[ImportRow, Account]] = field(default_factory=list)
     errors: list[tuple[int, str]] = field(default_factory=list)
     ignored_columns: list[str] = field(default_factory=list)
+    category_ids: dict[tuple[str, str], str] = field(default_factory=dict)  # (platform, name) → id
 
 
 def _describe(e: ValidationError) -> str:
@@ -199,6 +216,7 @@ def _describe(e: ValidationError) -> str:
 def plan_import(s: Session, body: ImportIn) -> ImportPlan:
     parsed = transfer.parse(body.content, body.format, body.columns, body.separator, body.platform)
     plan = ImportPlan(total=len(parsed.rows), ignored_columns=parsed.ignored_columns)
+    plan.category_ids = {(c.platform, c.name): c.id for c in s.exec(select(AccountCategory)).all()}
     # the same address on a platform is the same account, whatever its case
     existing: dict[tuple[str, str], Account] = {}
     for a in s.exec(select(Account)).all():
@@ -210,6 +228,9 @@ def plan_import(s: Session, body: ImportIn) -> ImportPlan:
             row = ImportRow.model_validate(raw)
         except ValidationError as e:
             plan.errors.append((line, _describe(e)))
+            continue
+        if row.category and (row.platform, row.category) not in plan.category_ids:
+            plan.errors.append((line, f"No category named {row.category!r} on this platform"))
             continue
         key = (row.platform, row.email.lower())
         if key in seen:
@@ -224,7 +245,18 @@ def plan_import(s: Session, body: ImportIn) -> ImportPlan:
 
 def run_import(s: Session, plan: ImportPlan, on_duplicate: str, by: str) -> tuple[int, int]:
     """Apply a plan in one transaction. Returns (created, updated)."""
-    created = [Account(id=new_id(), **row.model_dump(exclude={"credentials"}, exclude_unset=True)) for row in plan.new]
+
+    def category_id(row: ImportRow) -> str | None:
+        return plan.category_ids.get((row.platform, row.category or ""))
+
+    created = [
+        Account(
+            id=new_id(),
+            category_id=category_id(row),
+            **row.model_dump(exclude={"credentials", "category", "category_id"}, exclude_unset=True),
+        )
+        for row in plan.new
+    ]
     s.add_all(created)
     s.flush()  # the credentials reference these rows
     for a, row in zip(created, plan.new, strict=True):
@@ -234,8 +266,10 @@ def run_import(s: Session, plan: ImportPlan, on_duplicate: str, by: str) -> tupl
     if on_duplicate == "update":
         for row, a in plan.duplicates:
             # only what the file gives: a value it leaves out is kept
-            for name in row.model_fields_set - {"platform", "email", "credentials"}:
+            for name in row.model_fields_set - {"platform", "email", "credentials", "category", "category_id"}:
                 setattr(a, name, getattr(row, name))
+            if "category" in row.model_fields_set:
+                a.category_id = category_id(row)
             s.add(a)
             _store_credentials(s, a.id, row.credentials)
             updated += 1
@@ -249,10 +283,12 @@ def run_import(s: Session, plan: ImportPlan, on_duplicate: str, by: str) -> tupl
 
 
 def _apply(a: Account, result: ActionResult) -> None:
-    for name in ("validity", "plan", "usage", "expires_at"):
+    for name in ("validity", "usage", "expires_at"):
         value = getattr(result, name)
         if value is not None:
             setattr(a, name, value)
+    if result.plan in ACCOUNT_TYPES:  # an admin may have removed the type the plugin knows
+        a.plan = result.plan
     a.check_error = None
     a.checked_at = a.synced_at = utcnow()
     if result.validity is not None:

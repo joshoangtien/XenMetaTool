@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useTranslation } from 'react-i18next'
-import { Ban, BadgeCheck, Check, ChevronDown, CircleHelp, CircleX, Clock, Copy, CreditCard, Crown, KeyRound, Loader2, Lock, ShieldCheck, Smartphone } from 'lucide-react'
+import { Ban, BadgeCheck, Check, ChevronDown, CircleHelp, CircleX, Clock, Copy, CreditCard, KeyRound, Loader2, Lock, ShieldCheck, Smartphone } from 'lucide-react'
 import { dateTime } from '@/shared/lib/format'
 import { cn } from '@/shared/lib/utils'
 import { Badge } from '@/shared/components/ui/badge'
@@ -9,7 +9,7 @@ import { Button } from '@/shared/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/shared/components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/shared/components/ui/tooltip'
 import { hash } from '../lib'
-import { VALIDITIES, type Account, type Platform, type Validity } from '../types'
+import { VALIDITIES, type Account, type AccountType, type Platform, type Validity } from '../types'
 
 const GRADIENTS = [
   'from-violet-500 to-fuchsia-500',
@@ -20,7 +20,7 @@ const GRADIENTS = [
   'from-cyan-500 to-blue-500',
 ]
 
-export function AccountCell({ account, platform: p, showPlatform }: { account: Account; platform: Platform; showPlatform: boolean }) {
+export function AccountCell({ account, platform: p, category, showPlatform }: { account: Account; platform: Platform; category?: string; showPlatform: boolean }) {
   const initials = account.email.slice(0, 2).toUpperCase()
   return (
     <div className="flex min-w-0 items-center gap-3">
@@ -40,8 +40,9 @@ export function AccountCell({ account, platform: p, showPlatform }: { account: A
           {account.email}
         </div>
         {showPlatform && <div className="text-xs text-muted-foreground">{p.label}</div>}
-        {(account.tags.length > 0 || account.note) && (
+        {(category || account.tags.length > 0 || account.note) && (
           <div className="mt-0.5 flex flex-wrap items-center gap-1">
+            {category && <span className="rounded bg-info/10 px-1 text-[10px] text-info">{category}</span>}
             {account.tags.map((tag) => (
               <span key={tag} className="rounded bg-primary/10 px-1 text-[10px] text-primary">
                 {tag}
@@ -193,21 +194,10 @@ export function ValidityBadge({ account, onMark }: { account: Account; onMark?: 
   )
 }
 
-export function PlanBadge({ plan }: { plan: Account['plan'] }) {
-  const { t } = useTranslation()
-  if (plan === 'premium')
-    return (
-      <Badge className="gap-1 border-0 bg-linear-to-r from-amber-400 to-orange-500 font-mono text-[10px] tracking-wide text-white shadow-sm shadow-amber-500/30">
-        <Crown /> {t('accounts.premium')}
-      </Badge>
-    )
-  return plan === 'api_key' ? (
-    <Badge variant="outline" className="gap-1 border-primary/25 bg-primary/10 font-mono text-[10px] tracking-wide text-primary">
-      <KeyRound /> {t('accounts.apiKey')}
-    </Badge>
-  ) : (
-    <Badge variant="outline" className="font-mono text-[10px] tracking-wide text-muted-foreground">
-      {t('accounts.free')}
+export function PlanBadge({ type }: { type: AccountType }) {
+  return (
+    <Badge variant="outline" className="font-mono text-[10px] tracking-wide" style={{ color: type.color, borderColor: `${type.color}40`, backgroundColor: `${type.color}1a` }}>
+      {type.label}
     </Badge>
   )
 }

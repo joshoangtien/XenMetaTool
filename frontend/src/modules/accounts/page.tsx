@@ -25,8 +25,8 @@ import { EditDialog } from './components/edit-dialog'
 import { ExportDialog } from './components/export-dialog'
 import { ImportDialog } from './components/import-dialog'
 import { Pagination } from './components/pagination'
-import { useAccountActions, useAccountCounts, useAccounts, useAccountTransfer, usePlatforms } from './hooks'
-import { actionIcon, actionLabel, allTags, filterAccounts, platformOf, sharedActions, sortAccounts, summarize } from './lib'
+import { useAccountActions, useAccountCounts, useAccounts, useAccountTransfer, useCatalog, usePlatforms } from './hooks'
+import { actionIcon, actionLabel, allTags, filterAccounts, platformOf, sharedActions, sortAccounts, summarize, typeOf } from './lib'
 import { VALIDITIES, type Account, type SortMode, type Validity } from './types'
 
 const MotionCard = motion.create(Card)
@@ -43,6 +43,7 @@ export default function AccountsPage() {
   const [editing, setEditing] = useState<Account | 'bulk' | null>(null)
   const [validityFilter, setValidityFilter] = useState<Validity | 'all'>('all')
   const [tagFilter, setTagFilter] = useState('')
+  const [categoryFilter, setCategoryFilter] = useState('')
   const [sort, setSort] = useState<SortMode>('recent')
   const [page, setPage] = useState(0)
   const [pageSize, setPageSize] = useState(50)
@@ -54,14 +55,17 @@ export default function AccountsPage() {
   const list = useAccounts(tab)
   const { data: counts = {} } = useAccountCounts()
   const { data: platforms = [] } = usePlatforms()
+  const { data: catalog } = useCatalog()
+  const types = catalog?.types ?? []
+  const categories = useMemo(() => catalog?.categories ?? [], [catalog])
   const { create, runAction, bulkAction, patchAccount, bulkUpdate, logout, remove, copyPassword, copyTotp, openProfile } = useAccountActions()
   const { exportFile } = useAccountTransfer()
   const accounts = useMemo(() => list.data ?? [], [list.data])
   const loading = list.isPending
 
   const visible = useMemo(
-    () => sortAccounts(filterAccounts(accounts, { query, validity: validityFilter, tag: tagFilter }), sort),
-    [accounts, query, validityFilter, tagFilter, sort],
+    () => sortAccounts(filterAccounts(accounts, { query, validity: validityFilter, tag: tagFilter, category: categoryFilter }), sort),
+    [accounts, query, validityFilter, tagFilter, categoryFilter, sort],
   )
   const summary = useMemo(() => summarize(accounts), [accounts])
   const tags = useMemo(() => allTags(accounts), [accounts])
@@ -97,6 +101,7 @@ export default function AccountsPage() {
     setPage(0)
     setSelected(new Set())
     setTagFilter('')
+    setCategoryFilter('')
   }
 
   const doAction = async (id: string, action: string) => {
@@ -127,9 +132,15 @@ export default function AccountsPage() {
     setValidityFilter(v)
     setPage(0)
   }
-  const saveEdit = ({ tags: nextTags, note }: { tags: string[]; note?: string }) => {
-    if (editing === 'bulk') bulkUpdate.mutate({ ids: [...selected], add_tags: nextTags }, { onSuccess: () => setEditing(null) })
-    else if (editing) patchAccount.mutate({ id: editing.id, tags: nextTags, note }, { onSuccess: () => setEditing(null) })
+  const categoryName = (id: string | null) => categories.find((c) => c.id === id)?.name
+  const tabCategories = categories.filter((c) => c.platform === tab)
+  // a category belongs to one platform, so bulk filing needs a selection on just one
+  const selectedPlatforms = new Set(accounts.filter((a) => selected.has(a.id)).map((a) => a.platform))
+  const bulkCategories = selectedPlatforms.size === 1 ? categories.filter((c) => selectedPlatforms.has(c.platform)) : []
+  const editCategories = editing === 'bulk' ? bulkCategories : editing ? categories.filter((c) => c.platform === editing.platform) : []
+  const saveEdit = ({ tags: nextTags, ...rest }: { tags: string[]; note?: string; category_id?: string | null }) => {
+    if (editing === 'bulk') bulkUpdate.mutate({ ids: [...selected], add_tags: nextTags, ...rest }, { onSuccess: () => setEditing(null) })
+    else if (editing) patchAccount.mutate({ id: editing.id, tags: nextTags, ...rest }, { onSuccess: () => setEditing(null) })
   }
 
   return (
@@ -194,6 +205,27 @@ export default function AccountsPage() {
             </TabsList>
           </Tabs>
           <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+          {tabCategories.length > 0 && (
+            <Select
+              value={categoryFilter || 'all'}
+              onValueChange={(v) => {
+                setCategoryFilter(v === 'all' ? '' : v)
+                setPage(0)
+              }}
+            >
+              <SelectTrigger aria-label={t('accounts.track.category')} className="h-9 w-36 rounded-xl text-xs">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">{t('accounts.track.allCategories')}</SelectItem>
+                {tabCategories.map((c) => (
+                  <SelectItem key={c.id} value={c.id}>
+                    {c.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )}
           {tags.length > 0 && (
             <Select
               value={tagFilter || 'all'}
@@ -347,13 +379,13 @@ export default function AccountsPage() {
                         </TableCell>
                       )}
                       <TableCell className="max-w-56">
-                        <AccountCell account={a} platform={p} showPlatform={showPlatform} />
+                        <AccountCell account={a} platform={p} category={categoryName(a.category_id)} showPlatform={showPlatform} />
                       </TableCell>
                       <TableCell>
                         <PasswordCell account={a} onCopy={canReveal ? copyPassword : undefined} onCopyTotp={canReveal ? (id) => void copyTotp(id) : undefined} />
                       </TableCell>
                       <TableCell>
-                        <PlanBadge plan={a.plan} />
+                        <PlanBadge type={typeOf(types, a.plan)} />
                       </TableCell>
                       <TableCell>
                         <StateBadge state={a.state} />
@@ -452,6 +484,8 @@ export default function AccountsPage() {
           title={editing === 'bulk' ? t('accounts.track.addTags') : editing.email}
           tags={editing === 'bulk' ? [] : editing.tags}
           note={editing === 'bulk' ? undefined : editing.note}
+          categories={editCategories}
+          categoryId={editing === 'bulk' ? undefined : editing.category_id}
           pending={patchAccount.isPending || bulkUpdate.isPending}
           onClose={() => setEditing(null)}
           onSubmit={saveEdit}
@@ -475,6 +509,8 @@ export default function AccountsPage() {
       {adding && (
         <AddDialog
           platforms={platforms}
+          types={types}
+          categories={categories}
           initial={tab}
           pending={create.isPending}
           onClose={() => setAdding(false)}

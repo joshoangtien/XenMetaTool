@@ -28,11 +28,6 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    with op.batch_alter_table("task", schema=None) as batch_op:
-        batch_op.drop_column("state")
-        batch_op.drop_column("task_group")
-        batch_op.drop_column("locks")
-        batch_op.drop_column("run_after")
-        batch_op.drop_column("max_attempts")
-        batch_op.drop_column("attempt")
-        batch_op.drop_column("error_category")
+    # plain ALTER, not batch mode: a rebuilt table would cascade into what references it, deleting those rows
+    for column in ("state", "task_group", "locks", "run_after", "max_attempts", "attempt", "error_category"):
+        op.execute(f"ALTER TABLE task DROP COLUMN {column}")

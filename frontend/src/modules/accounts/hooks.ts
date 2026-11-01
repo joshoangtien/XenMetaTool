@@ -23,6 +23,10 @@ export function usePlatforms() {
   return useQuery({ queryKey: accountKeys.platforms(), queryFn: accountsApi.platforms, staleTime: 5 * 60_000 })
 }
 
+export function useCatalog() {
+  return useQuery({ queryKey: accountKeys.catalog(), queryFn: accountsApi.catalog, staleTime: 5 * 60_000 })
+}
+
 /** Row actions. Each patches the cache optimistically from the server response; realtime tells other clients. */
 export function useAccountActions() {
   const { t } = useTranslation()
@@ -168,4 +172,10 @@ export function useAccountTransfer() {
 export function useAccountsRealtime() {
   const qc = useQueryClient()
   useRealtimeEvent('accounts.changed', () => void qc.invalidateQueries({ queryKey: accountKeys.all }))
+  // an admin edited the catalog: forms and tabs follow at once
+  useRealtimeEvent('accounts.catalog', () => {
+    void qc.invalidateQueries({ queryKey: accountKeys.platforms() })
+    void qc.invalidateQueries({ queryKey: accountKeys.catalog() })
+    void qc.invalidateQueries({ queryKey: accountKeys.counts() })
+  })
 }

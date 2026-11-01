@@ -10,7 +10,7 @@ class Account(SQLModel, table=True):
     id: str = Field(primary_key=True)
     platform: str = Field(index=True)  # a key of platforms.PLATFORMS
     email: str = Field(max_length=320)
-    plan: str = "free"  # free | premium | api_key
+    plan: str = "free"  # a key of AccountType
     state: str = "in_use"  # in_use | locked
     usage: int = 0  # 0-100 (% of quota used)
     lifecycle: str = "active"  # active | creating | paying | paid
@@ -26,6 +26,43 @@ class Account(SQLModel, table=True):
     # the owner's own bookkeeping: batch, source, who holds it…
     tags: list = Field(default_factory=list, sa_column=Column(JSON, nullable=False))
     note: str = Field(default="", max_length=2000)
+    # no foreign key: see migration 0008. Cleared when the category is deleted.
+    category_id: str | None = Field(default=None, index=True)
+
+
+class PlatformDef(SQLModel, table=True):
+    """A platform as admins configure it. A plugin with the same key adds behaviour (platforms/)."""
+
+    __tablename__ = "platform_def"
+
+    key: str = Field(primary_key=True, max_length=40)
+    label: str = Field(max_length=60)
+    color: str = Field(max_length=7)
+    url: str = Field(default="", max_length=500)
+    billing_url: str = Field(default="", max_length=500)
+    credentials: list = Field(default_factory=list, sa_column=Column(JSON, nullable=False))
+    position: int = 0
+
+
+class AccountType(SQLModel, table=True):
+    __tablename__ = "account_type"
+
+    key: str = Field(primary_key=True, max_length=40)
+    label: str = Field(max_length=60)
+    color: str = Field(max_length=7)
+    position: int = 0
+
+
+class AccountCategory(SQLModel, table=True):
+    """A subdivision of one platform, e.g. ChatGPT → Plus."""
+
+    __tablename__ = "account_category"
+    __table_args__ = (UniqueConstraint("platform", "name"),)
+
+    id: str = Field(primary_key=True)
+    platform: str = Field(index=True, max_length=40)
+    name: str = Field(max_length=60)
+    position: int = 0
 
 
 class AccountCredential(SQLModel, table=True):

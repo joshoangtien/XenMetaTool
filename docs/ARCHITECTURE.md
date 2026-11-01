@@ -48,6 +48,10 @@ Secret nằm trong bảng `account_credential`, mã hoá từng dòng và không
 
 Import và export nằm ở `accounts/transfer.py` (JSON, CSV). Xuất kèm secret cần quyền `accounts.export_secrets` và được ghi log. Khi nhập, tài khoản trùng được nhận theo nền tảng + email; ô trống nghĩa là "không có giá trị", nên cập nhật không xoá dữ liệu đang có.
 
+### Danh mục tài khoản
+
+Admin (quyền `accounts.catalog`) sửa nền tảng, kiểu tài khoản và danh mục con ở trang **Danh mục**. DB là nguồn gốc; `PLATFORMS` và `ACCOUNT_TYPES` là bản đang chạy, được nạp lại mỗi khi có thay đổi (`accounts/catalog.py`). Hành vi vẫn nằm trong code: nền tảng có `key` trùng plugin thì giữ thao tác của plugin. Thêm nền tảng từ giao diện thì chỉ lưu được tài khoản, muốn kiểm tra tự động phải viết plugin. `key` không đổi được sau khi tạo; nền tảng hoặc kiểu còn tài khoản dùng thì không xóa được; xóa danh mục con thì tài khoản vẫn còn.
+
 ### Theo dõi tài khoản
 
 - `validity` là trạng thái (`valid`, `expired`, `invalid`, `banned`, `unknown`), do plugin đặt hoặc người dùng đánh dấu tay. Kiểm tra thất bại (mạng, giới hạn) chỉ ghi `check_error`, không đổi trạng thái.

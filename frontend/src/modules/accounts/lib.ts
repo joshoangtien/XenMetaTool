@@ -1,5 +1,5 @@
 import { KeyRound, RefreshCw, ShieldCheck, Zap, type LucideIcon } from 'lucide-react'
-import { VALIDITIES, type Account, type FileFormat, type ImportPreview, type OnDuplicate, type Platform, type PlatformAction, type SortMode, type Validity } from './types'
+import { VALIDITIES, type Account, type AccountType, type FileFormat, type ImportPreview, type OnDuplicate, type Platform, type PlatformAction, type SortMode, type Validity } from './types'
 
 const ACTION_ICONS: Record<string, LucideIcon> = { check: ShieldCheck, refresh_token: KeyRound, sync: RefreshCw }
 
@@ -25,7 +25,7 @@ export function exportFileName(format: FileFormat, withSecrets: boolean, now = n
 /** Rows an import would write: duplicates only count when they get updated. */
 export const importWrites = (p: Pick<ImportPreview, 'new' | 'duplicates'>, onDuplicate: OnDuplicate) => p.new + (onDuplicate === 'update' ? p.duplicates : 0)
 
-export const LINE_COLUMNS = ['email', 'password', 'totp_secret', 'recovery_email', 'cookie', 'access_token', 'refresh_token', 'session_token', 'api_key', 'plan', 'tags', 'note', 'ignore'] as const
+export const LINE_COLUMNS = ['email', 'password', 'totp_secret', 'recovery_email', 'cookie', 'access_token', 'refresh_token', 'session_token', 'api_key', 'plan', 'category', 'tags', 'note', 'ignore'] as const
 
 /** The usual `email|pass|2FA|recovery`, then cells the user hasn't said anything about. */
 export const defaultColumns = (count: number): string[] =>
@@ -47,14 +47,15 @@ export function summarize(accounts: Pick<Account, 'validity' | 'checked_at'>[]) 
   return { total: accounts.length, unchecked: accounts.filter((a) => !a.checked_at).length, ...byValidity }
 }
 
-export type AccountFilter = { query: string; validity: Validity | 'all'; tag: string }
+export type AccountFilter = { query: string; validity: Validity | 'all'; tag: string; category: string }
 
-export function filterAccounts<T extends Pick<Account, 'email' | 'note' | 'tags' | 'validity'>>(accounts: T[], { query, validity, tag }: AccountFilter) {
+export function filterAccounts<T extends Pick<Account, 'email' | 'note' | 'tags' | 'validity' | 'category_id'>>(accounts: T[], { query, validity, tag, category }: AccountFilter) {
   const q = query.trim().toLowerCase()
   return accounts.filter(
     (a) =>
       (validity === 'all' || a.validity === validity) &&
       (!tag || a.tags.includes(tag)) &&
+      (!category || a.category_id === category) &&
       (!q || a.email.toLowerCase().includes(q) || a.note.toLowerCase().includes(q) || a.tags.some((t) => t.toLowerCase().includes(q))),
   )
 }
@@ -65,6 +66,9 @@ export function sortAccounts<T extends Pick<Account, 'checked_at'>>(accounts: T[
   const at = (a: T) => (a.checked_at ? new Date(a.checked_at).getTime() : 0)
   return [...accounts].sort((a, b) => at(a) - at(b))
 }
+
+/** An account can hold a type an admin has since renamed or removed: show the raw key rather than nothing. */
+export const typeOf = (types: AccountType[], key: string): AccountType => types.find((t) => t.key === key) ?? { key, label: key, color: '#71717a' }
 
 /** An account can outlive its plugin (removed from the backend): still show it, with no links or actions. */
 export const platformOf = (list: Platform[], key: string): Platform =>

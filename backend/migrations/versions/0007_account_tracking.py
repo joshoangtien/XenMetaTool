@@ -25,8 +25,6 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    with op.batch_alter_table("account", schema=None) as batch_op:
-        batch_op.drop_column("note")
-        batch_op.drop_column("tags")
-        batch_op.drop_column("last_alive_at")
-        batch_op.drop_column("status_reason")
+    # plain ALTER, not batch mode: a rebuilt table would cascade into what references it, deleting those rows
+    for column in ("note", "tags", "last_alive_at", "status_reason"):
+        op.execute(f"ALTER TABLE account DROP COLUMN {column}")

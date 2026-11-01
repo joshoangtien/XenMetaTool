@@ -13,9 +13,13 @@ from app.modules.accounts.platforms.base import (
 )
 from app.modules.accounts.platforms.catalog import INSTALLED
 
+# The running copy of what admins configured; see accounts/catalog.py. Starts from the defaults so that code
+# reading it before the database is up (scripts, imports) still works.
 PLATFORMS: dict[str, PlatformPlugin] = {p.key: p for p in INSTALLED}
+ACCOUNT_TYPES: set[str] = {"free", "premium", "api_key"}
 
 __all__ = [
+    "ACCOUNT_TYPES",
     "CREDENTIAL_KINDS",
     "PLATFORMS",
     "AccountView",

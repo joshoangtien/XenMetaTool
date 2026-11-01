@@ -2,6 +2,7 @@ import { initI18n, type coreMessages } from '@/core/i18n'
 import { modules } from '@/modules'
 import type { AccountsMessages } from '@/modules/accounts'
 import type { AuthMessages } from '@/modules/auth'
+import type { CatalogMessages } from '@/modules/catalog'
 import type { DashboardMessages } from '@/modules/dashboard'
 import type { LicensesMessages } from '@/modules/licenses'
 import type { MailMessages } from '@/modules/mail'
@@ -15,6 +16,7 @@ import type { UsersMessages } from '@/modules/users'
 type ModuleMessages = {
   accounts: AccountsMessages
   auth: AuthMessages
+  catalog: CatalogMessages
   dashboard: DashboardMessages
   licenses: LicensesMessages
   mail: MailMessages
