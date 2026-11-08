@@ -1,0 +1,355 @@
+{
+  "name": "Đăng ký lặp lại (có bước chờ captcha)",
+  "description": "Mở trình duyệt → mở URL → bấm #login-box .switch span để sang tab đăng ký → điền 4 ô (ô #el-id-2753-8 là chuỗi ngẫu nhiên đổi mỗi lần, 3 ô còn lại giá trị cố định) → bấm nút lần 1 → chờ captcha load xong → bấm nút lần 2 → kiểm tra thành công/thất bại → lưu lại nếu thành công. CẦN SỬA: URL ở bước 'Mở URL'; nếu id các ô đổi mỗi lần tải trang thì thay bằng bộ chọn ổn định hơn (xem ghi chú trong mô tả bước 'Điền form'); selector captcha và dấu hiệu thành công/thất bại ở bước tương ứng.",
+  "nodes": [
+    {
+      "id": "manual_1",
+      "type": "trigger.manual",
+      "name": "Bắt đầu (lặp đến khi Dừng)",
+      "params": {
+        "repeat": 0,
+        "interval": 3,
+        "continue_on_error": true
+      },
+      "position": {
+        "x": 0,
+        "y": 0
+      },
+      "onError": "stop"
+    },
+    {
+      "id": "random_1",
+      "type": "data.random",
+      "name": "Chuỗi ngẫu nhiên",
+      "params": {
+        "fields": [
+          {
+            "key": "value",
+            "kind": "text",
+            "option": "10"
+          }
+        ]
+      },
+      "position": {
+        "x": 260,
+        "y": 0
+      },
+      "onError": "stop"
+    },
+    {
+      "id": "browser_open_1",
+      "type": "browser.open",
+      "name": "Mở trình duyệt",
+      "params": {
+        "headless": false,
+        "url": "",
+        "profile": "none",
+        "account_id": "",
+        "width": 1280,
+        "height": 800
+      },
+      "position": {
+        "x": 520,
+        "y": 0
+      },
+      "onError": "stop"
+    },
+    {
+      "id": "browser_goto_1",
+      "type": "browser.goto",
+      "name": "Mở URL",
+      "params": {
+        "url": "https://example.com/",
+        "wait_until": "load",
+        "timeout": 60
+      },
+      "position": {
+        "x": 780,
+        "y": 0
+      },
+      "onError": "stop"
+    },
+    {
+      "id": "browser_click_switch",
+      "type": "browser.click",
+      "name": "Bấm sang tab (switch)",
+      "params": {
+        "selector": "#login-box .switch span",
+        "button": "left",
+        "double": false,
+        "timeout": 30
+      },
+      "position": {
+        "x": 1040,
+        "y": 0
+      },
+      "onError": "stop"
+    },
+    {
+      "id": "browser_wait_form",
+      "type": "browser.wait",
+      "name": "Chờ ô nhập hiện",
+      "params": {
+        "selector": "#el-id-2753-8",
+        "state": "visible",
+        "timeout": 30
+      },
+      "position": {
+        "x": 1300,
+        "y": 0
+      },
+      "onError": "stop"
+    },
+    {
+      "id": "browser_fill_1",
+      "type": "browser.fill",
+      "name": "Điền form (ô 1 ngẫu nhiên, 3 ô cố định)",
+      "params": {
+        "fields": [
+          {
+            "key": "#el-id-2753-8",
+            "value": "{{ nodes.random_1.value }}"
+          },
+          {
+            "key": "#el-id-2753-9",
+            "value": "GIA_TRI_CO_DINH_1"
+          },
+          {
+            "key": "#el-id-2753-10",
+            "value": "GIA_TRI_CO_DINH_2"
+          },
+          {
+            "key": "#el-id-2753-11",
+            "value": "GIA_TRI_CO_DINH_3"
+          }
+        ],
+        "submit": "",
+        "delay_ms": 50,
+        "timeout": 30
+      },
+      "position": {
+        "x": 1560,
+        "y": 0
+      },
+      "onError": "stop"
+    },
+    {
+      "id": "browser_click_1",
+      "type": "browser.click",
+      "name": "Bấm nút lần 1",
+      "params": {
+        "selector": "button.el-button.el-button--primary.btn",
+        "button": "left",
+        "double": false,
+        "timeout": 30
+      },
+      "position": {
+        "x": 1820,
+        "y": 0
+      },
+      "onError": "stop"
+    },
+    {
+      "id": "browser_wait_captcha",
+      "type": "browser.wait",
+      "name": "Chờ captcha load xong",
+      "params": {
+        "selector": ".captcha img, iframe",
+        "state": "visible",
+        "timeout": 60
+      },
+      "position": {
+        "x": 2080,
+        "y": 0
+      },
+      "onError": "stop"
+    },
+    {
+      "id": "delay_1",
+      "type": "flow.delay",
+      "name": "Chờ thêm cho chắc",
+      "params": {
+        "seconds": 1.5
+      },
+      "position": {
+        "x": 2340,
+        "y": 0
+      },
+      "onError": "stop"
+    },
+    {
+      "id": "browser_click_2",
+      "type": "browser.click",
+      "name": "Bấm nút lần 2",
+      "params": {
+        "selector": "button.el-button.el-button--primary.btn",
+        "button": "left",
+        "double": false,
+        "timeout": 30
+      },
+      "position": {
+        "x": 2600,
+        "y": 0
+      },
+      "onError": "stop"
+    },
+    {
+      "id": "browser_check_1",
+      "type": "browser.check",
+      "name": "Thành công hay thất bại?",
+      "params": {
+        "success": ".el-message--success, text=thành công",
+        "failure": ".el-message--error, .el-form-item__error",
+        "timeout": 30
+      },
+      "position": {
+        "x": 2860,
+        "y": 0
+      },
+      "onError": "branch"
+    },
+    {
+      "id": "save_1",
+      "type": "data.save",
+      "name": "Lưu giá trị đã nhập",
+      "params": {
+        "fields": [
+          {
+            "key": "value",
+            "value": "{{ nodes.random_1.value }}"
+          },
+          {
+            "key": "message",
+            "value": "{{ nodes.browser_check_1.text }}"
+          }
+        ]
+      },
+      "position": {
+        "x": 3120,
+        "y": -110
+      },
+      "onError": "stop"
+    },
+    {
+      "id": "shot_ok",
+      "type": "browser.screenshot",
+      "name": "Chụp khi thành công",
+      "params": {
+        "full_page": false,
+        "selector": ""
+      },
+      "position": {
+        "x": 3380,
+        "y": -110
+      },
+      "onError": "stop"
+    },
+    {
+      "id": "notify_1",
+      "type": "notify",
+      "name": "Báo khi thất bại",
+      "params": {
+        "title": "Lần {{ iteration }} thất bại",
+        "message": "{{ nodes.browser_check_1.text }}{{ nodes.browser_check_1.error }}",
+        "level": "error"
+      },
+      "position": {
+        "x": 3120,
+        "y": 110
+      },
+      "onError": "stop"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e_manual_1_main_random_1",
+      "source": "manual_1",
+      "target": "random_1",
+      "sourceHandle": "main"
+    },
+    {
+      "id": "e_random_1_main_browser_open_1",
+      "source": "random_1",
+      "target": "browser_open_1",
+      "sourceHandle": "main"
+    },
+    {
+      "id": "e_browser_open_1_main_browser_goto_1",
+      "source": "browser_open_1",
+      "target": "browser_goto_1",
+      "sourceHandle": "main"
+    },
+    {
+      "id": "e_browser_goto_1_main_browser_click_switch",
+      "source": "browser_goto_1",
+      "target": "browser_click_switch",
+      "sourceHandle": "main"
+    },
+    {
+      "id": "e_browser_click_switch_main_browser_wait_form",
+      "source": "browser_click_switch",
+      "target": "browser_wait_form",
+      "sourceHandle": "main"
+    },
+    {
+      "id": "e_browser_wait_form_main_browser_fill_1",
+      "source": "browser_wait_form",
+      "target": "browser_fill_1",
+      "sourceHandle": "main"
+    },
+    {
+      "id": "e_browser_fill_1_main_browser_click_1",
+      "source": "browser_fill_1",
+      "target": "browser_click_1",
+      "sourceHandle": "main"
+    },
+    {
+      "id": "e_browser_click_1_main_browser_wait_captcha",
+      "source": "browser_click_1",
+      "target": "browser_wait_captcha",
+      "sourceHandle": "main"
+    },
+    {
+      "id": "e_browser_wait_captcha_main_delay_1",
+      "source": "browser_wait_captcha",
+      "target": "delay_1",
+      "sourceHandle": "main"
+    },
+    {
+      "id": "e_delay_1_main_browser_click_2",
+      "source": "delay_1",
+      "target": "browser_click_2",
+      "sourceHandle": "main"
+    },
+    {
+      "id": "e_browser_click_2_main_browser_check_1",
+      "source": "browser_click_2",
+      "target": "browser_check_1",
+      "sourceHandle": "main"
+    },
+    {
+      "id": "e_browser_check_1_success_save_1",
+      "source": "browser_check_1",
+      "target": "save_1",
+      "sourceHandle": "success"
+    },
+    {
+      "id": "e_save_1_main_shot_ok",
+      "source": "save_1",
+      "target": "shot_ok",
+      "sourceHandle": "main"
+    },
+    {
+      "id": "e_browser_check_1_failure_notify_1",
+      "source": "browser_check_1",
+      "target": "notify_1",
+      "sourceHandle": "failure"
+    },
+    {
+      "id": "e_browser_check_1_error_notify_1",
+      "source": "browser_check_1",
+      "target": "notify_1",
+      "sourceHandle": "error"
+    }
+  ]
+}

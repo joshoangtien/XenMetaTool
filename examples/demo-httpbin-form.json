@@ -1,0 +1,276 @@
+{
+  "name": "Demo: điền form httpbin (chạy được ngay)",
+  "description": "Trang form công khai https://httpbin.org/forms/post. Mỗi lần: tên, SĐT, email ngẫu nhiên → điền form → gửi → trang trả về JSON là thành công → lưu dữ liệu. Chạy 3 lần, hiện cửa sổ trình duyệt.",
+  "nodes": [
+    {
+      "id": "manual_1",
+      "type": "trigger.manual",
+      "name": "Bắt đầu",
+      "params": {
+        "repeat": 3,
+        "interval": 2,
+        "continue_on_error": true
+      },
+      "position": {
+        "x": 0,
+        "y": 0
+      },
+      "onError": "stop"
+    },
+    {
+      "id": "random_1",
+      "type": "data.random",
+      "name": "Dữ liệu ngẫu nhiên",
+      "params": {
+        "fields": [
+          {
+            "key": "name",
+            "kind": "name",
+            "option": ""
+          },
+          {
+            "key": "phone",
+            "kind": "phone",
+            "option": ""
+          },
+          {
+            "key": "email",
+            "kind": "email",
+            "option": "example.com"
+          },
+          {
+            "key": "size",
+            "kind": "pick",
+            "option": "small, medium, large"
+          }
+        ]
+      },
+      "position": {
+        "x": 260,
+        "y": 0
+      },
+      "onError": "stop"
+    },
+    {
+      "id": "browser_open_1",
+      "type": "browser.open",
+      "name": "Mở trình duyệt",
+      "params": {
+        "headless": false,
+        "url": "",
+        "profile": "none",
+        "account_id": "",
+        "width": 1100,
+        "height": 800
+      },
+      "position": {
+        "x": 520,
+        "y": 0
+      },
+      "onError": "stop"
+    },
+    {
+      "id": "browser_goto_1",
+      "type": "browser.goto",
+      "name": "Mở trang form",
+      "params": {
+        "url": "https://httpbin.org/forms/post",
+        "wait_until": "load",
+        "timeout": 60
+      },
+      "position": {
+        "x": 780,
+        "y": 0
+      },
+      "onError": "stop"
+    },
+    {
+      "id": "browser_wait_1",
+      "type": "browser.wait",
+      "name": "Chờ form hiện",
+      "params": {
+        "selector": "form",
+        "state": "visible",
+        "timeout": 30
+      },
+      "position": {
+        "x": 1040,
+        "y": 0
+      },
+      "onError": "stop"
+    },
+    {
+      "id": "browser_fill_1",
+      "type": "browser.fill",
+      "name": "Điền form",
+      "params": {
+        "fields": [
+          {
+            "key": "input[name=custname]",
+            "value": "{{ nodes.random_1.name }}"
+          },
+          {
+            "key": "input[name=custtel]",
+            "value": "{{ nodes.random_1.phone }}"
+          },
+          {
+            "key": "input[name=custemail]",
+            "value": "{{ nodes.random_1.email }}"
+          },
+          {
+            "key": "input[name=size][value={{ nodes.random_1.size }}]",
+            "value": "true"
+          },
+          {
+            "key": "textarea[name=comments]",
+            "value": "Lần {{ iteration }} – tạo bởi XenMetaTool"
+          }
+        ],
+        "submit": "button",
+        "delay_ms": 40,
+        "timeout": 30
+      },
+      "position": {
+        "x": 1300,
+        "y": 0
+      },
+      "onError": "stop"
+    },
+    {
+      "id": "browser_check_1",
+      "type": "browser.check",
+      "name": "Gửi thành công?",
+      "params": {
+        "success": "pre",
+        "failure": "text=Bad Gateway",
+        "timeout": 60
+      },
+      "position": {
+        "x": 1560,
+        "y": 0
+      },
+      "onError": "branch"
+    },
+    {
+      "id": "save_1",
+      "type": "data.save",
+      "name": "Lưu dữ liệu",
+      "params": {
+        "fields": [
+          {
+            "key": "name",
+            "value": "{{ nodes.random_1.name }}"
+          },
+          {
+            "key": "phone",
+            "value": "{{ nodes.random_1.phone }}"
+          },
+          {
+            "key": "email",
+            "value": "{{ nodes.random_1.email }}"
+          },
+          {
+            "key": "size",
+            "value": "{{ nodes.random_1.size }}"
+          }
+        ]
+      },
+      "position": {
+        "x": 1840,
+        "y": -110
+      },
+      "onError": "stop"
+    },
+    {
+      "id": "browser_screenshot_1",
+      "type": "browser.screenshot",
+      "name": "Chụp kết quả",
+      "params": {
+        "full_page": false,
+        "selector": ""
+      },
+      "position": {
+        "x": 2100,
+        "y": -110
+      },
+      "onError": "stop"
+    },
+    {
+      "id": "notify_1",
+      "type": "notify",
+      "name": "Báo lỗi",
+      "params": {
+        "title": "Lần {{ iteration }} thất bại",
+        "message": "{{ nodes.browser_check_1.text }}{{ nodes.browser_check_1.error }}",
+        "level": "error"
+      },
+      "position": {
+        "x": 1840,
+        "y": 110
+      },
+      "onError": "stop"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e_manual_1_main_random_1",
+      "source": "manual_1",
+      "target": "random_1",
+      "sourceHandle": "main"
+    },
+    {
+      "id": "e_random_1_main_browser_open_1",
+      "source": "random_1",
+      "target": "browser_open_1",
+      "sourceHandle": "main"
+    },
+    {
+      "id": "e_browser_open_1_main_browser_goto_1",
+      "source": "browser_open_1",
+      "target": "browser_goto_1",
+      "sourceHandle": "main"
+    },
+    {
+      "id": "e_browser_goto_1_main_browser_wait_1",
+      "source": "browser_goto_1",
+      "target": "browser_wait_1",
+      "sourceHandle": "main"
+    },
+    {
+      "id": "e_browser_wait_1_main_browser_fill_1",
+      "source": "browser_wait_1",
+      "target": "browser_fill_1",
+      "sourceHandle": "main"
+    },
+    {
+      "id": "e_browser_fill_1_main_browser_check_1",
+      "source": "browser_fill_1",
+      "target": "browser_check_1",
+      "sourceHandle": "main"
+    },
+    {
+      "id": "e_browser_check_1_success_save_1",
+      "source": "browser_check_1",
+      "target": "save_1",
+      "sourceHandle": "success"
+    },
+    {
+      "id": "e_save_1_main_browser_screenshot_1",
+      "source": "save_1",
+      "target": "browser_screenshot_1",
+      "sourceHandle": "main"
+    },
+    {
+      "id": "e_browser_check_1_failure_notify_1",
+      "source": "browser_check_1",
+      "target": "notify_1",
+      "sourceHandle": "failure"
+    },
+    {
+      "id": "e_browser_check_1_error_notify_1",
+      "source": "browser_check_1",
+      "target": "notify_1",
+      "sourceHandle": "error"
+    }
+  ]
+}

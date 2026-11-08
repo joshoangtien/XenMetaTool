@@ -1,0 +1,353 @@
+{
+  "name": "Điền form lặp lại",
+  "description": "1) Mở URL → 2) click nút → 3) chờ màn hình mới → 4) điền 4 ô và gửi → 5) chờ dữ liệu, bấm xác nhận → 6) kiểm tra thành công/thất bại → 7) thành công: lưu dữ liệu, đóng → 8) thất bại: đóng, báo lỗi. Ô đầu tiên là email ngẫu nhiên. SỬA: URL ở bước 1 và các bộ chọn (#input1…, #btn-start, #btn-confirm, .alert-success, .alert-danger) cho khớp trang của bạn.",
+  "nodes": [
+    {
+      "id": "manual_1",
+      "type": "trigger.manual",
+      "name": "Bắt đầu",
+      "params": {
+        "repeat": 0,
+        "interval": 3,
+        "continue_on_error": true
+      },
+      "position": {
+        "x": 0,
+        "y": 0
+      },
+      "onError": "stop"
+    },
+    {
+      "id": "random_1",
+      "type": "data.random",
+      "name": "Tạo dữ liệu ngẫu nhiên",
+      "params": {
+        "fields": [
+          {
+            "key": "email",
+            "kind": "email",
+            "option": "gmail.com"
+          },
+          {
+            "key": "name",
+            "kind": "name",
+            "option": ""
+          },
+          {
+            "key": "phone",
+            "kind": "phone",
+            "option": ""
+          },
+          {
+            "key": "password",
+            "kind": "password",
+            "option": "14"
+          }
+        ]
+      },
+      "position": {
+        "x": 260,
+        "y": 0
+      },
+      "onError": "stop"
+    },
+    {
+      "id": "browser_open_1",
+      "type": "browser.open",
+      "name": "Mở trình duyệt",
+      "params": {
+        "headless": false,
+        "url": "",
+        "profile": "none",
+        "account_id": "",
+        "width": 1280,
+        "height": 800
+      },
+      "position": {
+        "x": 520,
+        "y": 0
+      },
+      "onError": "stop"
+    },
+    {
+      "id": "browser_goto_1",
+      "type": "browser.goto",
+      "name": "1. Truy cập URL",
+      "params": {
+        "url": "https://example.com/",
+        "wait_until": "load",
+        "timeout": 60
+      },
+      "position": {
+        "x": 780,
+        "y": 0
+      },
+      "onError": "stop"
+    },
+    {
+      "id": "browser_click_1",
+      "type": "browser.click",
+      "name": "2. Click nút bắt đầu",
+      "params": {
+        "selector": "#btn-start",
+        "button": "left",
+        "double": false,
+        "timeout": 30
+      },
+      "position": {
+        "x": 1040,
+        "y": 0
+      },
+      "onError": "stop"
+    },
+    {
+      "id": "browser_wait_1",
+      "type": "browser.wait",
+      "name": "3. Chờ màn hình form",
+      "params": {
+        "selector": "form",
+        "state": "visible",
+        "timeout": 60
+      },
+      "position": {
+        "x": 1300,
+        "y": 0
+      },
+      "onError": "stop"
+    },
+    {
+      "id": "browser_fill_1",
+      "type": "browser.fill",
+      "name": "4. Điền 4 ô và gửi",
+      "params": {
+        "fields": [
+          {
+            "key": "#input1",
+            "value": "{{ nodes.random_1.email }}"
+          },
+          {
+            "key": "#input2",
+            "value": "{{ nodes.random_1.name }}"
+          },
+          {
+            "key": "#input3",
+            "value": "{{ nodes.random_1.phone }}"
+          },
+          {
+            "key": "#input4",
+            "value": "{{ nodes.random_1.password }}"
+          }
+        ],
+        "submit": "button[type=submit]",
+        "delay_ms": 50,
+        "timeout": 30
+      },
+      "position": {
+        "x": 1560,
+        "y": 0
+      },
+      "onError": "stop"
+    },
+    {
+      "id": "browser_click_2",
+      "type": "browser.click",
+      "name": "5. Chờ dữ liệu rồi bấm xác nhận",
+      "params": {
+        "selector": "#btn-confirm",
+        "button": "left",
+        "double": false,
+        "timeout": 90
+      },
+      "position": {
+        "x": 1820,
+        "y": 0
+      },
+      "onError": "stop"
+    },
+    {
+      "id": "browser_check_1",
+      "type": "browser.check",
+      "name": "6. Thành công hay thất bại?",
+      "params": {
+        "success": ".alert-success",
+        "failure": ".alert-danger",
+        "timeout": 60
+      },
+      "position": {
+        "x": 2080,
+        "y": 0
+      },
+      "onError": "branch"
+    },
+    {
+      "id": "save_1",
+      "type": "data.save",
+      "name": "7. Lưu dữ liệu đã nhập",
+      "params": {
+        "fields": [
+          {
+            "key": "email",
+            "value": "{{ nodes.random_1.email }}"
+          },
+          {
+            "key": "name",
+            "value": "{{ nodes.random_1.name }}"
+          },
+          {
+            "key": "phone",
+            "value": "{{ nodes.random_1.phone }}"
+          },
+          {
+            "key": "password",
+            "value": "{{ nodes.random_1.password }}"
+          },
+          {
+            "key": "message",
+            "value": "{{ nodes.browser_check_1.text }}"
+          }
+        ]
+      },
+      "position": {
+        "x": 2360,
+        "y": -110
+      },
+      "onError": "stop"
+    },
+    {
+      "id": "browser_close_1",
+      "type": "browser.close",
+      "name": "7. Đóng trình duyệt",
+      "params": {},
+      "position": {
+        "x": 2640,
+        "y": -110
+      },
+      "onError": "stop"
+    },
+    {
+      "id": "browser_close_2",
+      "type": "browser.close",
+      "name": "8. Đóng trình duyệt",
+      "params": {},
+      "position": {
+        "x": 2360,
+        "y": 110
+      },
+      "onError": "stop"
+    },
+    {
+      "id": "notify_1",
+      "type": "notify",
+      "name": "8. Báo lỗi",
+      "params": {
+        "title": "Thất bại: {{ nodes.random_1.email }}",
+        "message": "{{ nodes.browser_check_1.text }}{{ nodes.browser_check_1.error }}",
+        "level": "error"
+      },
+      "position": {
+        "x": 2640,
+        "y": 110
+      },
+      "onError": "stop"
+    },
+    {
+      "id": "log_1",
+      "type": "log",
+      "name": "Ghi lỗi vào nhật ký",
+      "params": {
+        "message": "Lần {{ iteration }} thất bại: {{ nodes.browser_check_1.text }}{{ nodes.browser_check_1.error }}"
+      },
+      "position": {
+        "x": 2900,
+        "y": 110
+      },
+      "onError": "stop"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e_manual_1_main_random_1",
+      "source": "manual_1",
+      "target": "random_1",
+      "sourceHandle": "main"
+    },
+    {
+      "id": "e_random_1_main_browser_open_1",
+      "source": "random_1",
+      "target": "browser_open_1",
+      "sourceHandle": "main"
+    },
+    {
+      "id": "e_browser_open_1_main_browser_goto_1",
+      "source": "browser_open_1",
+      "target": "browser_goto_1",
+      "sourceHandle": "main"
+    },
+    {
+      "id": "e_browser_goto_1_main_browser_click_1",
+      "source": "browser_goto_1",
+      "target": "browser_click_1",
+      "sourceHandle": "main"
+    },
+    {
+      "id": "e_browser_click_1_main_browser_wait_1",
+      "source": "browser_click_1",
+      "target": "browser_wait_1",
+      "sourceHandle": "main"
+    },
+    {
+      "id": "e_browser_wait_1_main_browser_fill_1",
+      "source": "browser_wait_1",
+      "target": "browser_fill_1",
+      "sourceHandle": "main"
+    },
+    {
+      "id": "e_browser_fill_1_main_browser_click_2",
+      "source": "browser_fill_1",
+      "target": "browser_click_2",
+      "sourceHandle": "main"
+    },
+    {
+      "id": "e_browser_click_2_main_browser_check_1",
+      "source": "browser_click_2",
+      "target": "browser_check_1",
+      "sourceHandle": "main"
+    },
+    {
+      "id": "e_browser_check_1_success_save_1",
+      "source": "browser_check_1",
+      "target": "save_1",
+      "sourceHandle": "success"
+    },
+    {
+      "id": "e_save_1_main_browser_close_1",
+      "source": "save_1",
+      "target": "browser_close_1",
+      "sourceHandle": "main"
+    },
+    {
+      "id": "e_browser_check_1_failure_browser_close_2",
+      "source": "browser_check_1",
+      "target": "browser_close_2",
+      "sourceHandle": "failure"
+    },
+    {
+      "id": "e_browser_check_1_error_browser_close_2",
+      "source": "browser_check_1",
+      "target": "browser_close_2",
+      "sourceHandle": "error"
+    },
+    {
+      "id": "e_browser_close_2_main_notify_1",
+      "source": "browser_close_2",
+      "target": "notify_1",
+      "sourceHandle": "main"
+    },
+    {
+      "id": "e_notify_1_main_log_1",
+      "source": "notify_1",
+      "target": "log_1",
+      "sourceHandle": "main"
+    }
+  ]
+}
