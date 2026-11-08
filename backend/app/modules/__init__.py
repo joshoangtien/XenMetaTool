@@ -6,7 +6,7 @@ import importlib
 
 from app.core.module import Module
 
-INSTALLED = ["system", "auth", "accounts", "tasks", "licenses", "mail"]
+INSTALLED = ["system", "auth", "accounts", "tasks", "licenses", "mail", "workflows"]
 CORE = {"system", "auth"}
 
 

@@ -1,0 +1,390 @@
+import { useCallback, useEffect, useMemo, useState, type DragEvent } from 'react'
+import {
+  addEdge,
+  applyEdgeChanges,
+  applyNodeChanges,
+  Background,
+  BackgroundVariant,
+  Controls,
+  MarkerType,
+  MiniMap,
+  ReactFlow,
+  ReactFlowProvider,
+  useReactFlow,
+  type Connection,
+  type Edge,
+  type EdgeChange,
+  type IsValidConnection,
+  type NodeChange,
+} from '@xyflow/react'
+import '@xyflow/react/dist/style.css'
+import { useTranslation } from 'react-i18next'
+import { toast } from 'sonner'
+import { ArrowLeft, Download, Loader2, Play, Save } from 'lucide-react'
+import { getBaseUrl } from '@/core/api'
+import { useCan } from '@/core/auth'
+import { saveFile } from '@/core/platform'
+import { useTheme } from '@/core/theme'
+import { Button } from '@/shared/components/ui/button'
+import { Card } from '@/shared/components/ui/card'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/shared/components/ui/dialog'
+import { Input } from '@/shared/components/ui/input'
+import { Switch } from '@/shared/components/ui/switch'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/shared/components/ui/tabs'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/shared/components/ui/tooltip'
+import { cn } from '@/shared/lib/utils'
+import { useRunDetail, useWorkflowActions } from '../hooks'
+import { exportable, freeSpot, graphIssues, newNode, parseInput, pruneEdges, upstreamOf, webhookUrl, wouldCycle } from '../lib'
+import { isTrigger, NODE_DEFS, nodeDef } from '../nodes'
+import type { WfEdge, WfNode, Workflow, WorkflowBody } from '../types'
+import { FlowNodeCard, type FlowNode } from './flow-node'
+import { NodeConfig } from './node-config'
+import { DRAG_TYPE, Palette } from './palette'
+import { RunsPanel } from './runs-panel'
+
+const nodeTypes = { wf: FlowNodeCard }
+const EDGE_COLOR: Record<string, string> = { true: 'var(--success)', false: 'var(--destructive)', error: 'var(--destructive)', item: 'var(--warning)', done: 'var(--info)' }
+
+const toFlowNode = (n: WfNode): FlowNode => ({ id: n.id, type: 'wf', position: n.position, data: { node: n } })
+const toFlowEdge = (e: WfEdge): Edge => ({ id: e.id, source: e.source, target: e.target, sourceHandle: e.sourceHandle ?? 'main' })
+const fromFlow = (nodes: FlowNode[]): WfNode[] => nodes.map((n) => ({ ...n.data.node, position: { x: Math.round(n.position.x), y: Math.round(n.position.y) } }))
+const fromFlowEdges = (edges: Edge[]): WfEdge[] => edges.map((e) => ({ id: e.id, source: e.source, target: e.target, sourceHandle: e.sourceHandle ?? 'main' }))
+
+const snapshot = (b: Omit<WorkflowBody, 'enabled'>) => JSON.stringify([b.name, b.description, b.nodes, b.edges])
+
+function Canvas({ workflow, onBack }: { workflow: Workflow; onBack: () => void }) {
+  const { t } = useTranslation()
+  const can = useCan()
+  const { resolved } = useTheme()
+  const flow = useReactFlow()
+  const actions = useWorkflowActions()
+  const editable = can('workflows.write')
+
+  const [name, setName] = useState(workflow.name)
+  const description = workflow.description
+  const [rfNodes, setRfNodes] = useState<FlowNode[]>(() => workflow.nodes.map(toFlowNode))
+  const [rfEdges, setRfEdges] = useState<Edge[]>(() => workflow.edges.map(toFlowEdge))
+  const [saved, setSaved] = useState(() => snapshot(workflow))
+  const [selected, setSelected] = useState<string | null>(null)
+  const [tab, setTab] = useState<'node' | 'runs'>('runs')
+  const [runId, setRunId] = useState<string | null>(null)
+  const [runOpen, setRunOpen] = useState(false)
+  const [input, setInput] = useState('{\n  \n}')
+
+  const nodes = useMemo(() => fromFlow(rfNodes), [rfNodes])
+  const edges = useMemo(() => fromFlowEdges(rfEdges), [rfEdges])
+  const body: WorkflowBody = { name: name.trim() || workflow.name, description, nodes, edges, enabled: workflow.enabled }
+  const dirty = snapshot(body) !== saved
+  const trigger = nodes.find((n) => isTrigger(n.type))
+  const { data: run } = useRunDetail(runId)
+  const reports = run?.nodes
+
+  // ---- graph edits ----
+
+  const onNodesChange = useCallback((changes: NodeChange<FlowNode>[]) => {
+    setRfNodes((ns) => applyNodeChanges(changes, ns))
+    for (const c of changes) {
+      if (c.type === 'select') {
+        if (c.selected) {
+          setSelected(c.id)
+          setTab('node')
+        } else setSelected((s) => (s === c.id ? null : s))
+      }
+      if (c.type === 'remove') setSelected((s) => (s === c.id ? null : s))
+    }
+  }, [])
+  const onEdgesChange = useCallback((changes: EdgeChange[]) => setRfEdges((es) => applyEdgeChanges(changes, es)), [])
+
+  const isValidConnection: IsValidConnection = useCallback(
+    (c) => !!c.source && !!c.target && !wouldCycle(fromFlowEdges(rfEdges), c.source, c.target),
+    [rfEdges],
+  )
+  const onConnect = useCallback((c: Connection) => {
+    const handle = c.sourceHandle ?? 'main'
+    setRfEdges((es) => addEdge({ ...c, sourceHandle: handle, id: `e_${c.source}_${handle}_${c.target}` }, es))
+  }, [])
+
+  const patchNode = (id: string, patch: Partial<WfNode>) => {
+    const next = rfNodes.map((n) => (n.id === id ? { ...n, data: { ...n.data, node: { ...n.data.node, ...patch } } } : n))
+    setRfNodes(next)
+    // switching the error branch off removes its connections
+    if ('onError' in patch) setRfEdges((es) => pruneEdges(fromFlow(next), fromFlowEdges(es)).map(toFlowEdge))
+  }
+
+  const deleteNode = (id: string) => {
+    setRfNodes((ns) => ns.filter((n) => n.id !== id))
+    setRfEdges((es) => es.filter((e) => e.source !== id && e.target !== id))
+    setSelected(null)
+  }
+
+  const add = (type: string, position?: { x: number; y: number }) => {
+    const label = t(`workflows.nodes.${nodeDef(type)!.key}.label` as 'workflows.nodes.log.label')
+    const from = selected ? rfNodes.find((n) => n.id === selected) : undefined
+    const at = position ?? (from ? { x: from.position.x + 280, y: from.position.y } : flow.screenToFlowPosition({ x: window.innerWidth / 2, y: window.innerHeight / 2 }))
+    const node = newNode(type, '', nodes, position ? at : freeSpot(at, nodes))
+    setRfNodes((ns) => [...ns.map((n) => ({ ...n, selected: false })), { ...toFlowNode(node), selected: true }])
+    // clicking a palette item with a node selected chains the new one after it, like n8n's "+"
+    const out = from && !position ? (nodeDef(from.data.node.type)?.outputs[0] ?? null) : null
+    if (from && out && !isTrigger(type)) {
+      setRfEdges((es) => addEdge({ id: `e_${from.id}_${out}_${node.id}`, source: from.id, target: node.id, sourceHandle: out, targetHandle: null }, es))
+    }
+    setSelected(node.id)
+    setTab('node')
+    toast.success(t('workflows.added', { name: label }))
+  }
+
+  const onDrop = (e: DragEvent) => {
+    e.preventDefault()
+    const type = e.dataTransfer.getData(DRAG_TYPE)
+    if (!type || !nodeDef(type)) return
+    add(type, flow.screenToFlowPosition({ x: e.clientX - 100, y: e.clientY - 28 }))
+  }
+
+  // ---- save / run ----
+
+  const save = async () => {
+    const issues = graphIssues(nodes)
+    if (issues.length) {
+      toast.error(t(`workflows.issues.${issues[0]}`))
+      return null
+    }
+    const result = await actions.save.mutateAsync({ id: workflow.id, ...body })
+    setSaved(snapshot(result))
+    return result
+  }
+
+  const startRun = async () => {
+    if (dirty && editable && !(await save())) return
+    const r = await actions.run.mutateAsync({ id: workflow.id, input: trigger?.type === 'trigger.manual' ? parseInput(input) : {} })
+    setRunOpen(false)
+    setRunId(r.id)
+    setTab('runs')
+  }
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+        e.preventDefault()
+        if (editable) void save()
+      }
+    }
+    const onUnload = (e: BeforeUnloadEvent) => {
+      if (dirty) e.preventDefault()
+    }
+    window.addEventListener('keydown', onKey)
+    window.addEventListener('beforeunload', onUnload)
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      window.removeEventListener('beforeunload', onUnload)
+    }
+  })
+
+  const back = () => {
+    if (dirty && !window.confirm(t('workflows.unsavedLeave'))) return
+    onBack()
+  }
+
+  const exportFile = () => {
+    const blob = new Blob([JSON.stringify(exportable(body), null, 2)], { type: 'application/json' })
+    void saveFile(blob, `${(body.name || 'workflow').replace(/[^\w-]+/g, '_')}.json`)
+  }
+
+  // ---- what the canvas shows ----
+
+  const shownNodes = useMemo(
+    () => (reports ? rfNodes.map((n) => (reports[n.id] ? { ...n, data: { ...n.data, report: reports[n.id] } } : n)) : rfNodes),
+    [rfNodes, reports],
+  )
+  const shownEdges = useMemo(
+    () =>
+      rfEdges.map((e) => {
+        const color = EDGE_COLOR[e.sourceHandle ?? 'main']
+        const live = reports?.[e.source]?.status === 'running' || (reports?.[e.target]?.status === 'running' && !!reports?.[e.source])
+        return { ...e, animated: live, style: { strokeWidth: 2, ...(color ? { stroke: color } : {}) }, markerEnd: { type: MarkerType.ArrowClosed, ...(color ? { color } : {}) } }
+      }),
+    [rfEdges, reports],
+  )
+
+  const current = nodes.find((n) => n.id === selected)
+  const upstream = current ? upstreamOf(current.id, edges).map((id) => nodes.find((n) => n.id === id)!).filter(Boolean) : []
+  const hook = workflow.webhook_key ? webhookUrl(getBaseUrl() || window.location.origin, workflow.webhook_key) : null
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col gap-3">
+      {/* toolbar */}
+      <div className="flex flex-wrap items-center gap-2">
+        <Button size="icon" variant="ghost" onClick={back} aria-label={t('workflows.back')}>
+          <ArrowLeft />
+        </Button>
+        <Input
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          disabled={!editable}
+          maxLength={200}
+          className="h-9 w-auto min-w-[200px] flex-1 border-transparent bg-transparent text-lg font-semibold shadow-none hover:border-input focus-visible:border-input sm:max-w-md dark:bg-transparent"
+          aria-label={t('workflows.name')}
+        />
+        {dirty && <span className="rounded-md bg-warning/15 px-2 py-0.5 text-xs text-warning">{t('workflows.unsaved')}</span>}
+        <div className="ml-auto flex flex-wrap items-center gap-2">
+          {editable && trigger && trigger.type !== 'trigger.manual' && (
+            <label className="flex items-center gap-2 rounded-lg border px-2.5 py-1.5 text-xs">
+              <Switch
+                checked={workflow.enabled}
+                disabled={actions.setEnabled.isPending || dirty}
+                onCheckedChange={(enabled) => actions.setEnabled.mutate({ id: workflow.id, enabled })}
+              />
+              {workflow.enabled ? t('workflows.active') : t('workflows.inactive')}
+            </label>
+          )}
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button variant="outline" size="icon" onClick={exportFile} aria-label={t('workflows.export')}>
+                <Download />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>{t('workflows.export')}</TooltipContent>
+          </Tooltip>
+          {editable && (
+            <Button variant="outline" onClick={() => void save()} disabled={!dirty || actions.save.isPending}>
+              {actions.save.isPending ? <Loader2 className="animate-spin" /> : <Save />} {t('workflows.save')}
+            </Button>
+          )}
+          {can('workflows.run') && (
+            <Button
+              onClick={() => (trigger?.type === 'trigger.manual' ? setRunOpen(true) : void startRun())}
+              disabled={actions.run.isPending || !trigger}
+              className="shadow-md shadow-primary/25"
+            >
+              {actions.run.isPending ? <Loader2 className="animate-spin" /> : <Play />} {t('workflows.run')}
+            </Button>
+          )}
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 gap-3 lg:h-[calc(100vh-11rem)] lg:min-h-[560px] lg:grid-cols-[220px_minmax(0,1fr)_320px]">
+        {editable && (
+          <Card className="hidden min-h-0 gap-0 rounded-2xl p-3 shadow-soft lg:flex">
+            <Palette hasTrigger={!!trigger} onAdd={(type) => add(type)} />
+          </Card>
+        )}
+
+        <Card className={cn('relative h-[60vh] min-h-[420px] gap-0 overflow-hidden rounded-2xl p-0 shadow-soft lg:h-auto', !editable && 'lg:col-span-2')}>
+          <ReactFlow
+            nodes={shownNodes}
+            edges={shownEdges}
+            nodeTypes={nodeTypes}
+            onNodesChange={onNodesChange}
+            onEdgesChange={onEdgesChange}
+            onConnect={onConnect}
+            isValidConnection={isValidConnection}
+            onDrop={onDrop}
+            onDragOver={(e) => {
+              e.preventDefault()
+              e.dataTransfer.dropEffect = 'move'
+            }}
+            onPaneClick={() => setSelected(null)}
+            nodesDraggable={editable}
+            nodesConnectable={editable}
+            elementsSelectable
+            deleteKeyCode={editable ? ['Delete', 'Backspace'] : null}
+            colorMode={resolved}
+            fitView
+            fitViewOptions={{ padding: 0.2, maxZoom: 1 }}
+            minZoom={0.2}
+            snapToGrid
+            snapGrid={[10, 10]}
+            proOptions={{ hideAttribution: true }}
+          >
+            <Background variant={BackgroundVariant.Dots} gap={20} size={1.2} />
+            <Controls showInteractive={false} />
+            <MiniMap pannable zoomable style={{ width: 150, height: 100 }} className="!hidden md:!block" />
+          </ReactFlow>
+          {editable && (
+            <div className="absolute top-2 left-2 lg:hidden">
+              <select
+                className="rounded-md border bg-background px-2 py-1 text-xs"
+                value=""
+                onChange={(e) => e.target.value && add(e.target.value)}
+                aria-label={t('workflows.palette.add')}
+              >
+                <option value="">+ {t('workflows.palette.add')}</option>
+                {/* native select: the palette is hidden on narrow screens */}
+                {nodesForSelect(!!trigger, can).map((d) => (
+                  <option key={d.type} value={d.type}>
+                    {t(`workflows.nodes.${d.key}.label` as 'workflows.nodes.log.label')}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+        </Card>
+
+        <Card className="min-h-0 gap-0 overflow-hidden rounded-2xl p-0 shadow-soft">
+          <Tabs value={tab} onValueChange={(v) => setTab(v as 'node' | 'runs')} className="flex min-h-0 flex-1 flex-col gap-0">
+            <div className="border-b p-2">
+              <TabsList className="h-8 w-full">
+                <TabsTrigger value="node" className="text-xs">{t('workflows.tabs.node')}</TabsTrigger>
+                <TabsTrigger value="runs" className="text-xs">{t('workflows.tabs.runs')}</TabsTrigger>
+              </TabsList>
+            </div>
+            <TabsContent value="node" className="min-h-0 flex-1 overflow-y-auto p-3">
+              {current ? (
+                <fieldset disabled={!editable} className="contents">
+                  <NodeConfig
+                    key={current.id}
+                    node={current}
+                    upstream={upstream}
+                    report={reports?.[current.id]}
+                    webhook={hook}
+                    onChange={(patch) => patchNode(current.id, patch)}
+                    onDelete={() => deleteNode(current.id)}
+                  />
+                </fieldset>
+              ) : (
+                <p className="p-4 text-center text-xs text-muted-foreground">{t('workflows.selectNode')}</p>
+              )}
+            </TabsContent>
+            <TabsContent value="runs" className="min-h-0 flex-1 overflow-y-auto p-3">
+              <RunsPanel workflowId={workflow.id} selected={runId} onSelect={setRunId} />
+            </TabsContent>
+          </Tabs>
+        </Card>
+      </div>
+
+      <Dialog open={runOpen} onOpenChange={setRunOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{t('workflows.runDialog.title')}</DialogTitle>
+            <DialogDescription>{t('workflows.runDialog.desc', { ref: '{{ trigger.name }}' })}</DialogDescription>
+          </DialogHeader>
+          <textarea
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+            spellCheck={false}
+            aria-label={t('workflows.runDialog.input')}
+            className="min-h-[160px] w-full rounded-md border border-input bg-transparent p-3 font-mono text-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 dark:bg-input/30"
+          />
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setRunOpen(false)}>
+              {t('workflows.cancel')}
+            </Button>
+            <Button onClick={() => void startRun()} disabled={actions.run.isPending}>
+              <Play /> {dirty && editable ? t('workflows.runDialog.saveAndRun') : t('workflows.run')}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  )
+}
+
+const nodesForSelect = (hasTrigger: boolean, can: (p: string) => boolean) =>
+  NODE_DEFS.filter((d) => !(d.category === 'trigger' && hasTrigger) && (!d.permission || can(d.permission)))
+
+export function Editor({ workflow, onBack }: { workflow: Workflow; onBack: () => void }) {
+  return (
+    <ReactFlowProvider>
+      <Canvas workflow={workflow} onBack={onBack} />
+    </ReactFlowProvider>
+  )
+}

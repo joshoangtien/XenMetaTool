@@ -27,9 +27,20 @@ SYSTEM_ROLES: dict[str, tuple[str, list[str]]] = {
     ADMIN: ("Full access", ["*"]),
     USER: (
         "Day-to-day operator",
-        ["accounts.read", "accounts.write", "tasks.read", "tasks.run", "tasks.stop", "settings.read", "mail.use"],
+        [
+            "accounts.read",
+            "accounts.write",
+            "tasks.read",
+            "tasks.run",
+            "tasks.stop",
+            "settings.read",
+            "mail.use",
+            "workflows.read",
+            "workflows.write",
+            "workflows.run",
+        ],
     ),
-    VIEWER: ("Read-only", ["accounts.read", "tasks.read", "settings.read"]),
+    VIEWER: ("Read-only", ["accounts.read", "tasks.read", "settings.read", "workflows.read"]),
 }
 RESET_TTL = timedelta(minutes=30)
 VERIFY_TTL = timedelta(days=2)

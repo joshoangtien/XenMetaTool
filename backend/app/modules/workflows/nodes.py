@@ -1,0 +1,499 @@
+"""Node types a workflow can use. Each one validates its parameters (after placeholders are filled) and returns an
+output that later nodes read as `{{ nodes.<id>.… }}`.
+
+Add a type: write a params model and an async `run(ctx, params) -> NodeResult`, then list it in `NODE_TYPES`. The
+editor's palette (frontend `modules/workflows/nodes.ts`) lists the same types with their labels and fields.
+"""
+
+import asyncio
+import ipaddress
+import json
+import re
+import socket
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass, field
+from datetime import timedelta
+from typing import Any, Literal
+from urllib.parse import urlsplit
+
+import httpx
+from pydantic import BaseModel, Field, field_validator
+
+from app.core.config import get_settings
+from app.db import session_scope, utcnow
+from app.modules.system.models import Setting
+from app.modules.workflows.template import to_text
+from app.services.events import notify
+
+MAX_BODY = 2 * 1024 * 1024
+TRIGGERS = ("trigger.manual", "trigger.schedule", "trigger.webhook")
+
+
+class NodeError(Exception):
+    """A failure to show as is: the message is meant for the user."""
+
+    category = "platform"
+
+    def __init__(self, message: str, transient: bool = False) -> None:
+        super().__init__(message)
+        self.transient = transient
+
+
+class StopRun(Exception):  # noqa: N818 — a signal, not an error
+    """`flow.stop` in success mode: end the run here, as done."""
+
+
+@dataclass
+class NodeResult:
+    output: Any = None
+    branch: str = "main"  # which outgoing handle to follow
+
+
+@dataclass
+class NodeContext:
+    node_id: str
+    owner: str | None  # user who saved the workflow: notifications and mailboxes are theirs
+    log: Callable[[str], None]
+
+
+@dataclass
+class NodeType:
+    params: type[BaseModel]
+    run: Callable[[NodeContext, Any], Awaitable[NodeResult]]
+    outputs: tuple[str, ...] = ("main",)
+    permission: str | None = None  # needed to save a workflow that uses it
+    trigger: bool = False
+    extra: dict = field(default_factory=dict)
+
+
+class KeyValue(BaseModel):
+    key: str = Field(default="", max_length=200)
+    value: Any = ""
+
+
+# ---- triggers: their output is the run's input ----
+
+
+class NoParams(BaseModel):
+    pass
+
+
+class ScheduleParams(BaseModel):
+    minutes: int = Field(default=60, ge=1, le=60 * 24 * 7)
+
+
+async def _trigger(ctx: NodeContext, p: Any) -> NodeResult:
+    return NodeResult()  # the engine fills the output with the input
+
+
+# ---- data ----
+
+
+class LogParams(BaseModel):
+    message: Any = ""
+
+
+async def _log(ctx: NodeContext, p: LogParams) -> NodeResult:
+    text = to_text(p.message)
+    ctx.log(text[:2000])
+    return NodeResult({"message": text})
+
+
+class SetParams(BaseModel):
+    fields: list[KeyValue] = Field(default_factory=list, max_length=100)
+
+
+async def _set(ctx: NodeContext, p: SetParams) -> NodeResult:
+    return NodeResult({f.key: f.value for f in p.fields if f.key})
+
+
+class NotifyParams(BaseModel):
+    title: str = Field(min_length=1, max_length=200)
+    message: str = Field(default="", max_length=1000)
+    level: Literal["info", "success", "warning", "error"] = "info"
+
+    @field_validator("title", "message", mode="before")
+    @classmethod
+    def _text(cls, v: Any) -> str:
+        return to_text(v)
+
+
+async def _notify(ctx: NodeContext, p: NotifyParams) -> NodeResult:
+    notify(p.title, p.message, level=p.level, user=ctx.owner)
+    return NodeResult({"sent": True})
+
+
+# ---- flow ----
+
+Operator = Literal[
+    "equals",
+    "not_equals",
+    "contains",
+    "not_contains",
+    "starts_with",
+    "ends_with",
+    "gt",
+    "gte",
+    "lt",
+    "lte",
+    "is_empty",
+    "not_empty",
+    "is_true",
+    "is_false",
+    "regex",
+]
+
+
+class IfParams(BaseModel):
+    left: Any = None
+    operator: Operator = "equals"
+    right: Any = None
+
+
+def _number(v: Any) -> float:
+    try:
+        return float(v)
+    except (TypeError, ValueError):
+        raise NodeError(f"{v!r} is not a number") from None
+
+
+def compare(left: Any, op: str, right: Any) -> bool:
+    if op == "is_empty":
+        return left in (None, "", [], {})
+    if op == "not_empty":
+        return left not in (None, "", [], {})
+    if op in ("is_true", "is_false"):
+        truthy = left is True or to_text(left).strip().lower() in ("true", "1", "yes")
+        return truthy if op == "is_true" else not truthy
+    if op in ("gt", "gte", "lt", "lte"):
+        a, b = _number(left), _number(right)
+        return {"gt": a > b, "gte": a >= b, "lt": a < b, "lte": a <= b}[op]
+    if op in ("contains", "not_contains"):
+        needle = to_text(right)
+        found = any(to_text(x) == needle for x in left) if isinstance(left, list) else needle in to_text(left)
+        return found if op == "contains" else not found
+    a, b = to_text(left), to_text(right)
+    if op == "equals":
+        return a == b
+    if op == "not_equals":
+        return a != b
+    if op == "starts_with":
+        return a.startswith(b)
+    if op == "ends_with":
+        return a.endswith(b)
+    if op == "regex":
+        if len(b) > 500:
+            raise NodeError("Pattern is too long")
+        try:
+            return re.search(b, a[:100_000]) is not None
+        except re.error as e:
+            raise NodeError(f"Invalid pattern: {e}") from None
+    raise NodeError(f"Unknown operator {op}")
+
+
+async def _if(ctx: NodeContext, p: IfParams) -> NodeResult:
+    result = compare(p.left, p.operator, p.right)
+    return NodeResult({"result": result}, "true" if result else "false")
+
+
+class DelayParams(BaseModel):
+    seconds: float = Field(default=1, ge=0, le=86_400)
+
+
+async def _delay(ctx: NodeContext, p: DelayParams) -> NodeResult:
+    await asyncio.sleep(p.seconds)
+    return NodeResult({"waited": p.seconds})
+
+
+class LoopParams(BaseModel):
+    items: Any = None
+
+    @field_validator("items", mode="before")
+    @classmethod
+    def _list(cls, v: Any) -> list:
+        if isinstance(v, str):
+            text = v.strip()
+            if text.startswith("["):
+                try:
+                    v = json.loads(text)
+                except ValueError:
+                    pass
+            else:
+                v = [line.strip() for line in text.splitlines() if line.strip()]
+        if isinstance(v, dict):
+            v = [{"key": k, "value": x} for k, x in v.items()]
+        if not isinstance(v, list):
+            raise ValueError("needs a list (a placeholder pointing to one, a JSON array, or one item per line)")
+        if len(v) > 10_000:
+            raise ValueError("at most 10000 items")
+        return v
+
+
+async def _loop(ctx: NodeContext, p: LoopParams) -> NodeResult:
+    return NodeResult({"count": len(p.items), "items": p.items})  # the engine runs the "item" branch per item
+
+
+class StopParams(BaseModel):
+    mode: Literal["success", "error"] = "error"
+    message: str = Field(default="", max_length=1000)
+
+    @field_validator("message", mode="before")
+    @classmethod
+    def _text(cls, v: Any) -> str:
+        return to_text(v)
+
+
+async def _stop(ctx: NodeContext, p: StopParams) -> NodeResult:
+    if p.mode == "success":
+        if p.message:
+            ctx.log(p.message)
+        raise StopRun(p.message)
+    raise NodeError(p.message or "Stopped by the workflow")
+
+
+# ---- HTTP ----
+
+
+class HttpParams(BaseModel):
+    method: Literal["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD"] = "GET"
+    url: str = Field(min_length=1, max_length=4000)
+    headers: list[KeyValue] = Field(default_factory=list, max_length=50)
+    query: list[KeyValue] = Field(default_factory=list, max_length=50)
+    body_type: Literal["none", "json", "text", "form"] = "none"
+    body: Any = ""
+    timeout: float = Field(default=30, ge=1, le=120)
+    fail_on_status: bool = True
+
+    @field_validator("url", mode="before")
+    @classmethod
+    def _url(cls, v: Any) -> str:
+        url = str(v or "").strip()
+        if urlsplit(url).scheme not in ("http", "https"):
+            raise ValueError("must start with http:// or https://")
+        return url
+
+
+def private_network_allowed() -> bool:
+    """Server installs can't call into their own network unless an admin allows it; desktop/local can."""
+    with session_scope() as s:
+        row = s.get(Setting, "workflows.http_private")
+    value = (row.value if row else "auto").strip().lower()
+    if value in ("1", "true", "yes"):
+        return True
+    if value in ("0", "false", "no"):
+        return False
+    return get_settings().env != "production"
+
+
+async def check_host(url: httpx.URL) -> None:
+    host = url.host
+    try:
+        infos = await asyncio.get_running_loop().getaddrinfo(host, url.port or 443, type=socket.SOCK_STREAM)
+    except socket.gaierror:
+        raise NodeError(f"Cannot resolve {host}", transient=True) from None
+    for info in infos:
+        ip = ipaddress.ip_address(info[4][0])
+        if not ip.is_global:
+            raise NodeError(
+                f"{host} is a private address; an admin can allow it with the workflows.http_private setting"
+            )
+
+
+async def _http(ctx: NodeContext, p: HttpParams) -> NodeResult:
+    hooks = {} if private_network_allowed() else {"request": [lambda r: check_host(r.url)]}
+    kwargs: dict[str, Any] = {
+        "headers": {h.key: to_text(h.value) for h in p.headers if h.key},
+        "params": {q.key: to_text(q.value) for q in p.query if q.key},
+    }
+    if p.body_type == "json":
+        body = p.body
+        if isinstance(body, str):
+            try:
+                body = json.loads(body) if body.strip() else None
+            except ValueError:
+                raise NodeError("Body is not valid JSON") from None
+        kwargs["json"] = body
+    elif p.body_type == "text":
+        kwargs["content"] = to_text(p.body)
+    elif p.body_type == "form":
+        body = p.body
+        if isinstance(body, str):
+            try:
+                body = json.loads(body) if body.strip() else {}
+            except ValueError:
+                raise NodeError("Form body must be a JSON object of fields") from None
+        if not isinstance(body, dict):
+            raise NodeError("Form body must be a JSON object of fields")
+        kwargs["data"] = {k: to_text(v) for k, v in body.items()}
+
+    ctx.log(f"{p.method} {p.url}")
+    async with (
+        httpx.AsyncClient(timeout=p.timeout, follow_redirects=True, max_redirects=5, event_hooks=hooks) as client,
+        client.stream(p.method, p.url, **kwargs) as r,
+    ):
+        chunks, size = [], 0
+        async for chunk in r.aiter_bytes():
+            size += len(chunk)
+            if size > MAX_BODY:
+                raise NodeError("Response is larger than 2 MB")
+            chunks.append(chunk)
+    raw = b"".join(chunks)
+    text = raw.decode(r.encoding or "utf-8", errors="replace")
+    body: Any = text
+    if "json" in r.headers.get("content-type", "") or text[:1] in ("{", "["):
+        try:
+            body = json.loads(text)
+        except ValueError:
+            body = text
+    output = {"status": r.status_code, "ok": r.is_success, "headers": dict(r.headers), "body": body}
+    if p.fail_on_status and r.status_code >= 400:
+        raise NodeError(f"HTTP {r.status_code}", transient=r.status_code in (429, 502, 503, 504))
+    return NodeResult(output)
+
+
+# ---- app integrations ----
+
+
+class AccountsParams(BaseModel):
+    platform: str = Field(min_length=1, max_length=40)
+    action: str = Field(min_length=1, max_length=40)
+    validity: str = Field(default="", max_length=20)  # "" = any
+    tag: str = Field(default="", max_length=60)
+    ids: Any = ""  # list, or ids separated by commas / lines; empty = every matching account
+    limit: int = Field(default=50, ge=1, le=1000)
+
+    @field_validator("ids", mode="before")
+    @classmethod
+    def _ids(cls, v: Any) -> list[str]:
+        if v in (None, ""):
+            return []
+        if isinstance(v, str):
+            v = re.split(r"[\s,;]+", v)
+        if not isinstance(v, list):
+            raise ValueError("needs a list of account ids")
+        return [str(x).strip() for x in v if str(x).strip()][:1000]
+
+
+async def _accounts(ctx: NodeContext, p: AccountsParams) -> NodeResult:
+    try:
+        from sqlmodel import col, select
+
+        from app.modules.accounts import service
+        from app.modules.accounts.jobs import account_lock
+        from app.modules.accounts.models import Account
+        from app.modules.accounts.platforms import PLATFORMS, PlatformError
+        from app.modules.tasks.runner import runner
+    except ImportError:  # pragma: no cover
+        raise NodeError("The accounts module is not installed") from None
+
+    plugin = PLATFORMS.get(p.platform)
+    if plugin is None:
+        raise NodeError(f"Unknown platform {p.platform}")
+    if p.action not in {a.id for a in plugin.actions}:
+        raise NodeError(f"{plugin.label} has no action {p.action}")
+
+    with session_scope() as s:
+        q = select(Account).where(Account.platform == p.platform)
+        if p.validity:
+            q = q.where(Account.validity == p.validity)
+        if p.ids:
+            q = q.where(col(Account.id).in_(p.ids))
+        rows = [a for a in s.exec(q.order_by(col(Account.used_since))).all() if not p.tag or p.tag in (a.tags or [])]
+        targets = [(a.id, a.email) for a in rows[: p.limit]]
+
+    results, ok = [], 0
+    for account_id, email in targets:
+        key = account_lock(account_id)
+        if not runner.try_hold(key):
+            results.append({"id": account_id, "email": email, "ok": False, "message": "Busy in another task"})
+            continue
+        try:
+            with session_scope() as s:
+                a = s.get(Account, account_id)
+                if a is None:
+                    continue
+                result = await service.run_action(s, a, p.action)
+            ok += 1
+            results.append({"id": account_id, "email": email, "ok": True, "message": result.message or "OK"})
+            ctx.log(f"{email}: {result.message or 'OK'}")
+        except PlatformError as e:
+            results.append({"id": account_id, "email": email, "ok": False, "message": str(e)})
+            ctx.log(f"ERROR: {email}: {e}")
+        finally:
+            runner.release(key)
+    return NodeResult({"total": len(targets), "ok": ok, "failed": len(targets) - ok, "results": results})
+
+
+class MailWaitParams(BaseModel):
+    address: str = Field(min_length=3, max_length=160)
+    subject_contains: str = Field(default="", max_length=200)
+    sender_contains: str = Field(default="", max_length=200)
+    timeout: int = Field(default=120, ge=5, le=1800)
+
+    @field_validator("address", "subject_contains", "sender_contains", mode="before")
+    @classmethod
+    def _text(cls, v: Any) -> str:
+        return to_text(v).strip()
+
+
+async def _mail_wait(ctx: NodeContext, p: MailWaitParams) -> NodeResult:
+    """Wait for a new message in one of the owner's temp mailboxes: verification codes during a sign-up."""
+    try:
+        from sqlmodel import col, select
+
+        from app.core.errors import AppError
+        from app.modules.mail import service
+        from app.modules.mail.models import Mailbox, MailMessage
+    except ImportError:  # pragma: no cover
+        raise NodeError("The mail module is not installed") from None
+
+    with session_scope() as s:
+        box = s.exec(select(Mailbox).where(Mailbox.address == p.address.lower(), Mailbox.owner_id == ctx.owner)).first()
+        if box is None:
+            raise NodeError(f"{p.address} is not one of your mailboxes")
+        box_id = box.id
+    since = utcnow() - timedelta(seconds=5)
+    deadline = asyncio.get_running_loop().time() + p.timeout
+    ctx.log(f"Waiting for mail at {p.address}")
+    while True:
+        try:
+            await service.refresh(box_id, force=True)
+        except AppError as e:
+            ctx.log(f"Mailbox check failed: {e}")
+        with session_scope() as s:
+            q = select(MailMessage).where(MailMessage.mailbox_id == box_id, MailMessage.received_at >= since)
+            for m in s.exec(q.order_by(col(MailMessage.received_at).desc())).all():
+                if p.subject_contains.lower() not in m.subject.lower():
+                    continue
+                if p.sender_contains.lower() not in m.sender.lower():
+                    continue
+                return NodeResult(
+                    {
+                        "id": m.id,
+                        "subject": m.subject,
+                        "sender": m.sender,
+                        "excerpt": m.excerpt,
+                        "code": m.code,
+                        "received_at": m.received_at.isoformat(),
+                    }
+                )
+        if asyncio.get_running_loop().time() >= deadline:
+            raise NodeError(f"No matching mail within {p.timeout}s")
+        await asyncio.sleep(5)
+
+
+NODE_TYPES: dict[str, NodeType] = {
+    "trigger.manual": NodeType(NoParams, _trigger, trigger=True),
+    "trigger.schedule": NodeType(ScheduleParams, _trigger, trigger=True),
+    "trigger.webhook": NodeType(NoParams, _trigger, trigger=True),
+    "http.request": NodeType(HttpParams, _http),
+    "data.set": NodeType(SetParams, _set),
+    "flow.if": NodeType(IfParams, _if, outputs=("true", "false")),
+    "flow.loop": NodeType(LoopParams, _loop, outputs=("item", "done")),
+    "flow.delay": NodeType(DelayParams, _delay),
+    "flow.stop": NodeType(StopParams, _stop, outputs=()),
+    "log": NodeType(LogParams, _log),
+    "notify": NodeType(NotifyParams, _notify),
+    "accounts.action": NodeType(AccountsParams, _accounts, permission="accounts.write"),
+    "mail.wait": NodeType(MailWaitParams, _mail_wait, permission="mail.use"),
+}

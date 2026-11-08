@@ -10,6 +10,7 @@ import type { ProfileMessages } from '@/modules/profile'
 import type { SettingsMessages } from '@/modules/settings'
 import type { TasksMessages } from '@/modules/tasks'
 import type { UsersMessages } from '@/modules/users'
+import type { WorkflowsMessages } from '@/modules/workflows'
 
 /** Typed keys for `t()`. Listed explicitly (not derived from the registry) to avoid a type cycle:
  *  modules use `t` inside their manifest. `registry.test.ts` checks this matches the registry. */
@@ -24,6 +25,7 @@ type ModuleMessages = {
   settings: SettingsMessages
   tasks: TasksMessages
   users: UsersMessages
+  workflows: WorkflowsMessages
 }
 export type Resources = (typeof coreMessages)['vi'] & ModuleMessages
 

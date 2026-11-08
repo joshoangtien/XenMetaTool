@@ -33,6 +33,7 @@ modules/
   mail/        hộp thư tạm: providers/ (Guerrilla), poller nền, link chia sẻ cho guest
   accounts/    models · schemas · service (nghiệp vụ) · router (HTTP)
   tasks/       models · runner (concurrency, log, events) · jobs · router
+  workflows/   models · nodes (loại node) · template ({{ }}) · engine (chạy graph trong task) · service · router
 migrations/    Alembic (render_as_batch để chạy được trên SQLite)
 ```
 
@@ -70,6 +71,18 @@ Admin (quyền `accounts.catalog`) sửa nền tảng, kiểu tài khoản và d
 - `public=False`: job không được chạy qua `POST /tasks`, phải qua endpoint riêng có kiểm tra quyền.
 
 Thao tác chạy trực tiếp ngoài tác vụ dùng `runner.try_hold` / `runner.release` để giữ cùng khóa.
+
+### Workflows
+
+Workflow là graph kiểu n8n: một trigger (`trigger.manual`, `trigger.schedule`, `trigger.webhook`) nối tới các node hành động. Mỗi lần chạy là một task `workflows.run`, nên có sẵn hàng đợi, log, dừng và realtime; bảng `workflow_run` nối task với workflow, còn kết quả từng node nằm trong `task.state["nodes"]`.
+
+- Engine đi từ trigger theo handle mà node chọn (`main`, `true`/`false`, `item`/`done`, `error`). Node được tới hai lần thì chạy hai lần. Graph có vòng bị từ chối khi lưu; muốn lặp thì dùng `flow.loop`. Tối đa 5000 bước mỗi lần chạy.
+- Tham số dùng `{{ trigger.x }}`, `{{ nodes.<id>.body.items[0] }}`, `{{ item }}`, `{{ index }}`, `{{ now }}`. Chỉ tra đường dẫn, không chạy code (`template.py`). Ô chỉ có một placeholder giữ nguyên kiểu dữ liệu.
+- `onError` của node: `stop` (mặc định), `continue`, hoặc `branch` (thêm handle `error`).
+- Lịch: vòng nền mỗi 20 giây chạy workflow đã đến `next_run_at`; nhận việc bằng cách cập nhật có điều kiện nên nhiều instance không chạy trùng. Webhook: `POST /api/workflows/hooks/<key>`, không cần đăng nhập, chỉ khi workflow đang bật, giới hạn 60 lần/phút mỗi key. Key trong URL là bí mật duy nhất.
+- Node `http.request` ở production không gọi được địa chỉ nội bộ (loopback, private, link-local), kể cả sau redirect, trừ khi đặt setting `workflows.http_private` = `1`. Ở local/desktop mặc định là cho phép.
+- Node có quyền riêng (`accounts.action` cần `accounts.write`, `mail.wait` cần `mail.use`): người lưu workflow phải có quyền đó. Khi chạy, thông báo và hộp thư là của người lưu cuối cùng.
+- Thêm loại node: viết params model + `run` trong `workflows/nodes.py`, thêm vào `NODE_TYPES`, rồi khai báo phần giao diện (icon, field, nhãn) trong `frontend/src/modules/workflows/nodes.ts` và `i18n.ts`.
 
 ### Thêm module backend
 
