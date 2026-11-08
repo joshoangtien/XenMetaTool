@@ -4,8 +4,12 @@ From the trigger node, each node runs and then the nodes connected to the handle
 `item`/`done`, or `error`). A node reached twice (two branches joining) runs twice, as in n8n. `flow.loop` runs its
 `item` branch once per item with `{{ item }}` / `{{ index }}` set, then its `done` branch.
 
-What each node did is kept in the task's `state["nodes"]` and announced as `workflows.run`, so the editor can paint
-the graph while it runs.
+Repeats: the trigger's `repeat` runs the whole graph again (0 = until stopped), `interval` seconds apart, with
+`{{ iteration }}` counting from 1. A `flow.stop` in success mode ends every repeat, not just the current pass. The
+browser stays open across passes.
+
+While it runs, each step's start, end and own lines are logged and announced as `workflows.log` (with the node id),
+and what each node returned is kept in the task's `state["nodes"]` and announced as `workflows.run`.
 """
 
 import asyncio
@@ -18,18 +22,23 @@ from pydantic import BaseModel, Field, ValidationError
 from app.db import session_scope, utcnow
 from app.modules.tasks.runner import JobContext, JobSpec
 from app.modules.workflows.models import Workflow, WorkflowRun
-from app.modules.workflows.nodes import NODE_TYPES, NodeContext, NodeError, StopRun
+from app.modules.workflows.nodes import NODE_TYPES, NodeContext, NodeError, RepeatParams, StopRun
 from app.modules.workflows.template import render
 from app.services.events import get_bus
 
 JOB = "workflows.run"
-MAX_STEPS = 5000
+MAX_STEPS = 5000  # per pass
 MAX_OUTPUT = 20_000  # characters of a node's output kept for the run view
+NODE_LOG_LINES = 200  # lines kept per node for the step view
 
 
 class RunParams(BaseModel):
     workflow_id: str
     input: Any = Field(default_factory=dict)
+    # override the trigger's repeat settings for this run (the Run dialog)
+    repeat: int | None = Field(default=None, ge=0, le=1_000_000)
+    interval: float | None = Field(default=None, ge=0, le=86_400)
+    continue_on_error: bool | None = None
 
 
 class WorkflowFailed(Exception):
@@ -46,7 +55,7 @@ def preview(value: Any) -> Any:
 
 
 class Execution:
-    def __init__(self, ctx: JobContext, wf: Workflow, data: Any) -> None:
+    def __init__(self, ctx: JobContext, wf: Workflow, p: RunParams) -> None:
         self.ctx = ctx
         self.workflow_id = wf.id
         self.owner = wf.created_by
@@ -54,24 +63,106 @@ class Execution:
         self.edges: dict[tuple[str, str], list[str]] = {}
         for e in wf.edges:
             self.edges.setdefault((e["source"], e.get("sourceHandle") or "main"), []).append(e["target"])
-        self.scope: dict[str, Any] = {"trigger": data, "nodes": {}, "now": utcnow().isoformat()}
+        self.trigger = next(n for n in self.nodes.values() if NODE_TYPES[n["type"]].trigger)
+        try:
+            settings = RepeatParams.model_validate({k: v for k, v in (self.trigger.get("params") or {}).items()})
+        except ValidationError:
+            settings = RepeatParams()
+        self.repeat = p.repeat if p.repeat is not None else settings.repeat
+        self.interval = p.interval if p.interval is not None else settings.interval
+        self.keep_going = p.continue_on_error if p.continue_on_error is not None else settings.continue_on_error
+        self.input = p.input
         self.steps = 0
+        self.iteration = 0
         self.report: dict[str, dict] = {}
+        self._browser: Any = None
 
-    def _record(self, node_id: str, **fields: Any) -> None:
-        entry = self.report.setdefault(node_id, {"runs": 0})
-        entry.update(fields)
-        self.ctx.state["nodes"] = self.report
-        self.ctx.save_state()
-        self.ctx.progress(min(99, len(self.report) * 100 // max(1, len(self.nodes))))
+    # ---- reporting ----
+
+    def _announce(self) -> None:
         get_bus().publish("workflows.run", {"workflow_id": self.workflow_id, "run_id": self.ctx.task_id})
 
+    def _save(self) -> None:
+        self.ctx.state["nodes"] = self.report
+        self.ctx.state["iteration"] = self.iteration
+        self.ctx.state["repeat"] = self.repeat
+        self.ctx.save_state()
+
+    def _progress(self) -> None:
+        done = sum(1 for r in self.report.values() if r.get("status") != "running")
+        within = done / max(1, len(self.nodes))
+        if self.repeat == 1:
+            value = within * 100
+        elif self.repeat == 0:
+            value = within * 100  # endless: show the current pass
+        else:
+            value = (self.iteration - 1 + within) * 100 / self.repeat
+        self.ctx.progress(min(99, int(value)))
+
+    def _record(self, node_id: str, **fields: Any) -> None:
+        entry = self.report.setdefault(node_id, {"runs": 0, "logs": []})
+        entry.update(fields)
+        self._save()
+        self._progress()
+        self._announce()
+
+    def log(self, line: str, node_id: str | None = None) -> None:
+        """A line in the run's log, live on `workflows.log`; with a node, also kept on that node."""
+        seq = self.ctx.log(line)
+        if node_id:
+            lines = self.report.setdefault(node_id, {"runs": 0, "logs": []}).setdefault("logs", [])
+            lines.append({"seq": seq, "line": line})
+            del lines[:-NODE_LOG_LINES]
+        get_bus().publish(
+            "workflows.log",
+            {"workflow_id": self.workflow_id, "run_id": self.ctx.task_id, "node_id": node_id, "seq": seq, "line": line},
+        )
+
+    def browser(self) -> Any:
+        if self._browser is None:
+            from app.modules.workflows.browser import BrowserSession
+
+            self._browser = BrowserSession(self.workflow_id, self.owner)
+        return self._browser
+
+    # ---- running ----
+
     async def run(self) -> None:
-        trigger = next(n for n in self.nodes.values() if NODE_TYPES[n["type"]].trigger)
+        failures = 0
         try:
-            await self._visit(trigger["id"], self.scope)
-        except StopRun:
-            pass
+            while self.repeat == 0 or self.iteration < self.repeat:
+                self.iteration += 1
+                self.steps = 0
+                if self.repeat != 1:
+                    total = "∞" if self.repeat == 0 else self.repeat
+                    self.log(f"── Pass {self.iteration}/{total} ──")
+                self._save()
+                scope: dict[str, Any] = {
+                    "trigger": self.input,
+                    "nodes": {},
+                    "now": utcnow().isoformat(),
+                    "iteration": self.iteration,
+                }
+                try:
+                    await self._visit(self.trigger["id"], scope)
+                except StopRun:
+                    return
+                except Exception as e:  # noqa: BLE001 — with continue_on_error, any failure ends only this pass
+                    if not self.keep_going or self.repeat == 1:
+                        raise
+                    failures += 1
+                    self.log(f"Pass {self.iteration} failed, going on: {str(e)[:300]}")
+                if self.repeat == 0 or self.iteration < self.repeat:
+                    if self.interval:
+                        self.log(f"Next pass in {self.interval:g}s")
+                        await asyncio.sleep(self.interval)
+                    else:
+                        await asyncio.sleep(0)  # let a stop request in between passes
+            if failures:
+                raise WorkflowFailed(f"{failures}/{self.iteration} passes failed")
+        finally:
+            if self._browser is not None:
+                await self._browser.close()
 
     async def _visit(self, node_id: str, scope: dict) -> None:
         node = self.nodes[node_id]
@@ -82,6 +173,8 @@ class Execution:
         label = node.get("name") or node_id
         runs = self.report.get(node_id, {}).get("runs", 0) + 1
         self._record(node_id, status="running", runs=runs, error=None)
+        if not spec.trigger:
+            self.log(f"▶ {label}", node_id)
         started = time.monotonic()
 
         branch, output = "main", None
@@ -96,30 +189,41 @@ class Execution:
                     first = e.errors(include_url=False)[0]
                     where = ".".join(str(x) for x in first["loc"]) or "params"
                     raise NodeError(f"{where}: {first['msg']}") from None
-                ctx = NodeContext(node_id=node_id, owner=self.owner, log=lambda line: self.ctx.log(f"[{label}] {line}"))
+                ctx = NodeContext(
+                    node_id=node_id,
+                    owner=self.owner,
+                    log=lambda line: self.log(f"[{label}] {line}", node_id),
+                    run_id=self.ctx.task_id,
+                    workflow_id=self.workflow_id,
+                    browser=self.browser,
+                )
                 result = await spec.run(ctx, params)
                 output, branch = result.output, result.branch
         except StopRun:
             self._record(node_id, status="done", ms=int((time.monotonic() - started) * 1000))
+            self.log(f"■ {label}: stopping the run", node_id)
             raise
         except Exception as e:
             message = str(e) if isinstance(e, NodeError | WorkflowFailed) else f"{type(e).__name__}: {e}"
             message = message[:1000] or type(e).__name__
             ms = int((time.monotonic() - started) * 1000)
-            self._record(node_id, status="failed", error=message, ms=ms)
             on_error = node.get("onError") or "stop"
             if on_error == "stop" or isinstance(e, WorkflowFailed):
-                self.ctx.log(f"ERROR: [{label}] {message}")
+                self.log(f"ERROR: ✗ {label} ({ms}ms): {message}", node_id)
+                self._record(node_id, status="failed", error=message, ms=ms)
                 if isinstance(e, NodeError | WorkflowFailed):
                     raise WorkflowFailed(f"{label}: {message}") from e
                 raise
-            self.ctx.log(f"[{label}] failed, continuing: {message}")
+            self.log(f"✗ {label} ({ms}ms), continuing: {message}", node_id)
+            self._record(node_id, status="failed", error=message, ms=ms)
             output = {"error": message}
             branch = "error" if on_error == "branch" else "main"
             scope["nodes"][node_id] = output
         else:
             scope["nodes"][node_id] = output
             ms = int((time.monotonic() - started) * 1000)
+            if not spec.trigger:
+                self.log(f"✓ {label} ({ms}ms)", node_id)
             shown = {"count": output.get("count")} if node["type"] == "flow.loop" else output
             self._record(node_id, status="done", output=preview(shown), ms=ms)
 
@@ -145,7 +249,7 @@ async def run_workflow(ctx: JobContext) -> None:
     ctx.state = {"nodes": {}}
     status = "failed"
     try:
-        await Execution(ctx, wf, p.input).run()
+        await Execution(ctx, wf, p).run()
         status = "done"
     except asyncio.CancelledError:
         status = "stopped"

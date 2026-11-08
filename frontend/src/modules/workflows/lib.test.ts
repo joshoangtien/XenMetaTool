@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { freeSpot, graphIssues, newNodeId, outputsOf, parseImport, parseInput, pruneEdges, TEMPLATES, upstreamOf, webhookUrl, wouldCycle } from './lib'
+import { appendLog, freeSpot, graphIssues, lineTone, repeatOf, newNodeId, outputsOf, parseImport, parseInput, pruneEdges, TEMPLATES, upstreamOf, webhookUrl, wouldCycle } from './lib'
 import { NODE_DEFS } from './nodes'
-import type { WfNode } from './types'
+import type { RunDetail, WfNode } from './types'
 
 const n = (id: string, type: string, extra: Partial<WfNode> = {}): WfNode => ({ id, type, name: '', params: {}, position: { x: 0, y: 0 }, ...extra })
 
@@ -80,5 +80,29 @@ describe('workflow graph helpers', () => {
       for (const node of tpl.body.nodes) expect(types.has(node.type)).toBe(true)
       expect(pruneEdges(tpl.body.nodes, tpl.body.edges)).toHaveLength(tpl.body.edges.length)
     }
+  })
+
+  it('merges live log lines into the run view, once each, in order', () => {
+    const base: RunDetail = { run: {} as RunDetail['run'], nodes: {}, logs: [{ seq: 1, line: 'a' }], iteration: 1, repeat: 1 }
+    const ev = (seq: number, line: string, node_id: string | null = null) => ({ workflow_id: 'w', run_id: 'r', node_id, seq, line })
+    let d = appendLog(base, ev(3, '▶ http_1', 'http_1'))
+    d = appendLog(d, ev(2, 'b'))
+    d = appendLog(d, ev(3, '▶ http_1', 'http_1'))
+    expect(d.logs.map((l) => l.seq)).toEqual([1, 2, 3])
+    expect(d.nodes.http_1.logs).toEqual([{ seq: 3, line: '▶ http_1' }])
+  })
+
+  it('colours log lines by kind', () => {
+    expect(lineTone('ERROR: ✗ a')).toBe('error')
+    expect(lineTone('✓ a (3ms)')).toBe('ok')
+    expect(lineTone('▶ a')).toBe('start')
+    expect(lineTone('── Pass 2/3 ──')).toBe('pass')
+    expect(lineTone('[a] hi')).toBe('plain')
+  })
+
+  it('reads repeat settings from the trigger', () => {
+    expect(repeatOf(undefined)).toEqual({ repeat: 1, interval: 0, continue_on_error: false })
+    expect(repeatOf(n('t', 'trigger.manual', { params: { repeat: 0, interval: 5, continue_on_error: true } }))).toEqual({ repeat: 0, interval: 5, continue_on_error: true })
+    expect(repeatOf(n('t', 'trigger.manual', { params: { repeat: '{{ x }}' } })).repeat).toBe(1)
   })
 })

@@ -1,5 +1,5 @@
-import { api } from '@/core/api'
-import type { Run, RunDetail, Workflow, WorkflowBody, WorkflowSummary } from './types'
+import { api, ApiError, apiFetch } from '@/core/api'
+import type { Run, RunDetail, RunOptions, Workflow, WorkflowBody, WorkflowSummary } from './types'
 
 const enc = encodeURIComponent
 
@@ -14,10 +14,19 @@ export const workflowsApi = {
     api<WorkflowSummary>(`/workflows/${enc(id)}/enabled`, { method: 'POST', json: { enabled } }),
   duplicate: (id: string) => api<Workflow>(`/workflows/${enc(id)}/duplicate`, { method: 'POST' }),
   remove: (id: string) => api<{ ok: boolean }>(`/workflows/${enc(id)}`, { method: 'DELETE' }),
-  run: ({ id, input }: { id: string; input?: unknown }) => api<Run>(`/workflows/${enc(id)}/run`, { method: 'POST', json: { input: input ?? {} } }),
+  run: ({ id, input, ...options }: { id: string } & RunOptions) =>
+    api<Run>(`/workflows/${enc(id)}/run`, { method: 'POST', json: { input: input ?? {}, ...options } }),
   runs: (id: string) => api<Run[]>(`/workflows/${enc(id)}/runs`),
   runDetail: (runId: string) => api<RunDetail>(`/workflows/runs/${enc(runId)}`),
   stopRun: (runId: string) => api<{ ok: boolean }>(`/tasks/${enc(runId)}/stop`, { method: 'POST' }),
+  /** a browser step's screenshot, as an object URL (the endpoint needs the bearer token, so no plain <img src>) */
+  file: async (runId: string, name: string) => {
+    const res = await apiFetch(`/workflows/runs/${enc(runId)}/files/${enc(name)}`)
+    if (!res.ok) throw new ApiError(res.status, res.statusText)
+    return URL.createObjectURL(await res.blob())
+  },
+  /** for choosing an account profile; fails quietly without accounts.read */
+  accounts: () => api<{ id: string; email: string; platform: string }[]>('/accounts'),
   /** for the Account action node; fails quietly when the accounts module is off */
   platforms: () => api<PlatformOption[]>('/accounts/platforms'),
 }
@@ -29,4 +38,5 @@ export const workflowKeys = {
   runs: (id: string) => [...workflowKeys.all, 'runs', id] as const,
   run: (runId: string) => [...workflowKeys.all, 'run', runId] as const,
   platforms: () => [...workflowKeys.all, 'platforms'] as const,
+  accounts: () => [...workflowKeys.all, 'accounts'] as const,
 }

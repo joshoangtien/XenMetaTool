@@ -1,22 +1,17 @@
 import { useTranslation } from 'react-i18next'
-import { History, Square } from 'lucide-react'
-import { useCan } from '@/core/auth'
+import { History } from 'lucide-react'
 import { StatusBadge } from '@/modules/tasks'
-import { Button } from '@/shared/components/ui/button'
 import { Skeleton } from '@/shared/components/ui/skeleton'
 import { EmptyState } from '@/shared/components'
 import { useNow } from '@/shared/hooks/use-now'
 import { relativeTime } from '@/shared/lib/format'
 import { cn } from '@/shared/lib/utils'
-import { useRunDetail, useRuns, useWorkflowActions } from '../hooks'
+import { useRuns } from '../hooks'
 
 export function RunsPanel({ workflowId, selected, onSelect }: { workflowId: string; selected: string | null; onSelect: (id: string | null) => void }) {
   const { t, i18n } = useTranslation()
   const now = useNow()
-  const can = useCan()
   const { data: runs = [], isPending } = useRuns(workflowId)
-  const { data: detail } = useRunDetail(selected)
-  const { stopRun } = useWorkflowActions()
 
   if (isPending) {
     return (
@@ -53,26 +48,7 @@ export function RunsPanel({ workflowId, selected, onSelect }: { workflowId: stri
         ))}
       </ul>
 
-      {detail && selected && (
-        <div className="space-y-2">
-          <div className="flex items-center justify-between">
-            <div className="text-xs font-medium">{t('workflows.runs.logs')}</div>
-            {(detail.run.status === 'running' || detail.run.status === 'pending') && can('tasks.stop') && (
-              <Button size="sm" variant="outline" className="h-7 text-xs text-destructive" onClick={() => stopRun.mutate(selected)}>
-                <Square /> {t('workflows.runs.stop')}
-              </Button>
-            )}
-          </div>
-          <div className="max-h-72 overflow-auto rounded-lg bg-muted/40 p-2 font-mono text-[11px] leading-5 dark:bg-black/30">
-            {detail.logs.map((l) => (
-              <div key={l.seq} className={cn('break-all', l.line.startsWith('ERROR') ? 'text-destructive' : 'text-foreground/85')}>
-                {l.line}
-              </div>
-            ))}
-          </div>
-          <p className="text-[11px] text-muted-foreground">{t('workflows.runs.pickNode')}</p>
-        </div>
-      )}
+      {selected && <p className="text-[11px] text-muted-foreground">{t('workflows.runs.pickNode')}</p>}
     </div>
   )
 }

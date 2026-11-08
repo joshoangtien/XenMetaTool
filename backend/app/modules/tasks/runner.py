@@ -58,8 +58,9 @@ class JobContext:
         self.attempt = task.attempt
         self.state: dict = dict(task.state or {})
 
-    def log(self, line: str) -> None:
-        self._runner._log(self.task_id, line)
+    def log(self, line: str) -> int:
+        """→ the line's sequence number."""
+        return self._runner._log(self.task_id, line)
 
     def progress(self, value: int) -> None:
         self._runner._update(self.task_id, progress=max(0, min(100, int(value))))
@@ -254,7 +255,7 @@ class TaskRunner:
             data = task_view(t)
         get_bus().publish("task.updated", data)
 
-    def _log(self, task_id: str, line: str) -> None:
+    def _log(self, task_id: str, line: str) -> int:
         line = line[:MAX_LINE]
         with session_scope() as s:
             if task_id not in self._seq:  # continues the numbering after a retry or restart
@@ -263,6 +264,7 @@ class TaskRunner:
             s.add(TaskLog(task_id=task_id, seq=seq, line=line))
             s.commit()
         get_bus().publish("task.log", {"task_id": task_id, "seq": seq, "line": line})
+        return seq
 
     # ---- public API ----
 

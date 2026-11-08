@@ -17,7 +17,7 @@ from typing import Any, Literal
 from urllib.parse import urlsplit
 
 import httpx
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 from app.core.config import get_settings
 from app.db import session_scope, utcnow
@@ -54,6 +54,9 @@ class NodeContext:
     node_id: str
     owner: str | None  # user who saved the workflow: notifications and mailboxes are theirs
     log: Callable[[str], None]
+    run_id: str = ""
+    workflow_id: str = ""
+    browser: Callable[[], Any] = lambda: None  # the run's BrowserSession, created on first use
 
 
 @dataclass
@@ -78,7 +81,15 @@ class NoParams(BaseModel):
     pass
 
 
-class ScheduleParams(BaseModel):
+class RepeatParams(BaseModel):
+    """On every trigger: run the whole graph again, `repeat` times (0 = until stopped), pausing in between."""
+
+    repeat: int = Field(default=1, ge=0, le=1_000_000)
+    interval: float = Field(default=0, ge=0, le=86_400)
+    continue_on_error: bool = False  # a failed pass doesn't end the repeats
+
+
+class ScheduleParams(RepeatParams):
     minutes: int = Field(default=60, ge=1, le=60 * 24 * 7)
 
 
@@ -206,11 +217,21 @@ async def _delay(ctx: NodeContext, p: DelayParams) -> NodeResult:
 
 
 class LoopParams(BaseModel):
+    mode: Literal["items", "count"] = "items"
     items: Any = None
+    count: int = Field(default=3, ge=1, le=10_000)  # mode "count": {{ item }} is 1…count
+
+    @model_validator(mode="after")
+    def _counted(self) -> "LoopParams":
+        if self.mode == "count":
+            self.items = list(range(1, self.count + 1))
+        return self
 
     @field_validator("items", mode="before")
     @classmethod
     def _list(cls, v: Any) -> list:
+        if v is None:
+            return []
         if isinstance(v, str):
             text = v.strip()
             if text.startswith("["):
@@ -273,6 +294,12 @@ class HttpParams(BaseModel):
         return url
 
 
+def on_users_machine() -> bool:
+    """Local dev, or the desktop app (production, but only listening on loopback): the user's own computer."""
+    settings = get_settings()
+    return settings.env != "production" or settings.host in ("127.0.0.1", "localhost", "::1")
+
+
 def private_network_allowed() -> bool:
     """Server installs can't call into their own network unless an admin allows it; desktop/local can."""
     with session_scope() as s:
@@ -282,7 +309,7 @@ def private_network_allowed() -> bool:
         return True
     if value in ("0", "false", "no"):
         return False
-    return get_settings().env != "production"
+    return on_users_machine()
 
 
 async def check_host(url: httpx.URL) -> None:
@@ -483,9 +510,9 @@ async def _mail_wait(ctx: NodeContext, p: MailWaitParams) -> NodeResult:
 
 
 NODE_TYPES: dict[str, NodeType] = {
-    "trigger.manual": NodeType(NoParams, _trigger, trigger=True),
+    "trigger.manual": NodeType(RepeatParams, _trigger, trigger=True),
     "trigger.schedule": NodeType(ScheduleParams, _trigger, trigger=True),
-    "trigger.webhook": NodeType(NoParams, _trigger, trigger=True),
+    "trigger.webhook": NodeType(RepeatParams, _trigger, trigger=True),
     "http.request": NodeType(HttpParams, _http),
     "data.set": NodeType(SetParams, _set),
     "flow.if": NodeType(IfParams, _if, outputs=("true", "false")),
@@ -497,3 +524,8 @@ NODE_TYPES: dict[str, NodeType] = {
     "accounts.action": NodeType(AccountsParams, _accounts, permission="accounts.write"),
     "mail.wait": NodeType(MailWaitParams, _mail_wait, permission="mail.use"),
 }
+
+# browser steps live in their own file; registered here so every caller sees one list
+from app.modules.workflows.browser import BROWSER_NODES  # noqa: E402
+
+NODE_TYPES.update(BROWSER_NODES)

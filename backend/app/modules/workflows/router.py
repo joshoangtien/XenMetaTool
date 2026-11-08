@@ -1,6 +1,7 @@
 import json
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 from sqlmodel import Session, col, select
 
@@ -9,6 +10,7 @@ from app.modules.auth.principal import Principal, require_permission
 from app.modules.tasks.models import Task, task_view
 from app.modules.tasks.runner import runner
 from app.modules.workflows import service
+from app.modules.workflows.browser import FILE, files_dir
 from app.modules.workflows.models import Workflow, WorkflowRun
 from app.modules.workflows.service import WorkflowIn
 from app.services import ratelimit
@@ -37,6 +39,10 @@ def _get(s: Session, workflow_id: str) -> Workflow:
 
 class RunIn(BaseModel):
     input: dict | list | str | int | float | bool | None = Field(default_factory=dict)
+    # None = the trigger's own settings
+    repeat: int | None = Field(default=None, ge=0, le=1_000_000)
+    interval: float | None = Field(default=None, ge=0, le=86_400)
+    continue_on_error: bool | None = None
 
 
 class EnabledIn(BaseModel):
@@ -64,6 +70,8 @@ def get_run(run_id: str, s: Session = Depends(get_session)) -> dict:
     return {
         "run": task_view(task) | {"workflow_id": link.workflow_id, "trigger": link.trigger},
         "nodes": (task.state or {}).get("nodes", {}),
+        "iteration": (task.state or {}).get("iteration", 0),
+        "repeat": (task.state or {}).get("repeat", 1),
         "logs": runner.history(run_id, limit=2000),
     }
 
@@ -111,8 +119,28 @@ def run_workflow(
     s: Session = Depends(get_session),
 ) -> dict:
     wf = _get(s, workflow_id)
-    task = service.start_run(wf, body.input if body else {}, "manual", p.user_id)
+    body = body or RunIn()
+    task = service.start_run(
+        wf,
+        body.input,
+        "manual",
+        p.user_id,
+        repeat=body.repeat,
+        interval=body.interval,
+        continue_on_error=body.continue_on_error,
+    )
     return task_view(task)
+
+
+@router.get("/runs/{run_id}/files/{name}", dependencies=READ)
+def run_file(run_id: str, name: str, s: Session = Depends(get_session)) -> FileResponse:
+    """A screenshot taken by a browser step."""
+    if s.get(WorkflowRun, run_id) is None or not FILE.match(name):
+        raise HTTPException(404, "File not found")
+    path = files_dir(run_id) / name
+    if not path.is_file():
+        raise HTTPException(404, "File not found")
+    return FileResponse(path, media_type="image/png", headers={"Cache-Control": "private, max-age=3600"})
 
 
 @router.get("/{workflow_id}/runs", dependencies=READ)

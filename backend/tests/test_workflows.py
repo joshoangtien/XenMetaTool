@@ -231,3 +231,176 @@ def test_duplicate_and_delete(client):
     assert copy["name"] == "Orig (copy)" and copy["nodes"] == wf["nodes"]
     assert client.delete(f"/api/workflows/{wf['id']}").json() == {"ok": True}
     assert client.get(f"/api/workflows/{wf['id']}").status_code == 404
+
+
+# ---- repeats, step logs ----
+
+
+def test_repeat_runs_the_whole_graph_again_and_logs_each_step(client):
+    body = {
+        "name": "Repeat",
+        "nodes": [
+            node("t", "trigger.manual", repeat=3, interval=0),
+            node("l", "log", message="pass {{ iteration }}"),
+        ],
+        "edges": [edge("t", "l")],
+    }
+    wf = client.post("/api/workflows", json=body).json()
+    result = finished(client, client.post(f"/api/workflows/{wf['id']}/run").json()["id"])
+    assert result["run"]["status"] == "done"
+    lines = [x["line"] for x in result["logs"]]
+    assert [x for x in lines if x.startswith("[l] pass")] == ["[l] pass 1", "[l] pass 2", "[l] pass 3"]
+    assert "── Pass 3/3 ──" in lines
+    node_lines = [x["line"] for x in result["nodes"]["l"]["logs"]]
+    assert node_lines[:3] == ["▶ l", "[l] pass 1", node_lines[2]] and node_lines[2].startswith("✓ l (")
+    assert result["nodes"]["l"]["runs"] == 3
+
+    # the Run dialog can override the trigger's setting
+    result = finished(client, client.post(f"/api/workflows/{wf['id']}/run", json={"repeat": 1}).json()["id"])
+    assert len([x for x in result["logs"] if x["line"].startswith("[l] pass")]) == 1
+
+
+def test_repeat_until_stopped_and_stop_node_ends_it(client):
+    body = {
+        "name": "Forever",
+        "nodes": [
+            node("t", "trigger.manual", repeat=0),
+            node("check", "flow.if", left="{{ iteration }}", operator="gte", right="4"),
+            node("end", "flow.stop", mode="success", message="enough"),
+        ],
+        "edges": [edge("t", "check"), edge("check", "end", "true")],
+    }
+    wf = client.post("/api/workflows", json=body).json()
+    result = finished(client, client.post(f"/api/workflows/{wf['id']}/run").json()["id"])
+    assert result["run"]["status"] == "done"
+    assert result["nodes"]["check"]["runs"] == 4
+
+
+def test_repeat_can_go_on_after_a_failed_pass(client):
+    body = {
+        "name": "Flaky",
+        "nodes": [
+            node("t", "trigger.manual", repeat=3, continue_on_error=True),
+            node("check", "flow.if", left="{{ iteration }}", operator="equals", right="2"),
+            node("boom", "flow.stop", mode="error", message="bad pass"),
+            node("ok", "log", message="fine {{ iteration }}"),
+        ],
+        "edges": [edge("t", "check"), edge("check", "boom", "true"), edge("check", "ok", "false")],
+    }
+    wf = client.post("/api/workflows", json=body).json()
+    result = finished(client, client.post(f"/api/workflows/{wf['id']}/run").json()["id"])
+    assert result["run"]["status"] == "failed" and "1/3 passes failed" in result["run"]["error"]
+    lines = [x["line"] for x in result["logs"]]
+    assert "[ok] fine 1" in lines and "[ok] fine 3" in lines
+
+
+def test_loop_can_count(client):
+    body = {
+        "name": "Count",
+        "nodes": [
+            node("t", "trigger.manual"),
+            node("each", "flow.loop", mode="count", count=4),
+            node("l", "log", message="{{ item }}"),
+        ],
+        "edges": [edge("t", "each"), edge("each", "l", "item")],
+    }
+    wf = client.post("/api/workflows", json=body).json()
+    result = finished(client, client.post(f"/api/workflows/{wf['id']}/run").json()["id"])
+    assert [x["line"] for x in result["logs"] if x["line"].startswith("[l] ")] == ["[l] 1", "[l] 2", "[l] 3", "[l] 4"]
+
+
+# ---- browser ----
+
+BROWSER = "/opt/pw-browsers/chromium"
+PAGE = b"""<!doctype html><title>Form</title>
+<input id="name"><button id="go" onclick="greet()">Go</button>
+<p id="out"></p><ul><li>a</li><li>b</li></ul>
+<script>function greet() { out.textContent = 'Hello ' + document.querySelector('#name').value }</script>"""
+
+
+@pytest.fixture
+def site():
+    import http.server
+    import threading
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):  # noqa: N802
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html")
+            self.end_headers()
+            self.wfile.write(PAGE)
+
+        def log_message(self, *a):
+            pass
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    yield f"http://127.0.0.1:{server.server_port}/"
+    server.shutdown()
+
+
+@pytest.mark.skipif(not __import__("os").path.exists(BROWSER), reason="no Chromium on this machine")
+def test_browser_steps_fill_a_form_and_read_the_page(client, site, monkeypatch):
+    monkeypatch.setenv("XENMETA_BROWSER_PATH", BROWSER)
+    body = {
+        "name": "Browser",
+        "nodes": [
+            node("t", "trigger.manual"),
+            node("open", "browser.open", headless=True, url=site),
+            node("type", "browser.type", selector="#name", text="{{ trigger.who }}"),
+            node("click", "browser.click", selector="text=Go"),
+            node("read", "browser.extract", selector="#out"),
+            node("list", "browser.extract", selector="li", all=True),
+            node("shot", "browser.screenshot"),
+        ],
+        "edges": [
+            edge("t", "open"),
+            edge("open", "type"),
+            edge("type", "click"),
+            edge("click", "read"),
+            edge("read", "list"),
+            edge("list", "shot"),
+        ],
+    }
+    wf = client.post("/api/workflows", json=body).json()
+    run = client.post(f"/api/workflows/{wf['id']}/run", json={"input": {"who": "Ann"}}).json()
+    result = finished(client, run["id"])
+    assert result["run"]["status"] == "done", result["logs"]
+    nodes = result["nodes"]
+    assert nodes["open"]["output"]["title"] == "Form"
+    assert nodes["read"]["output"] == {"value": "Hello Ann"}
+    assert nodes["list"]["output"] == {"values": ["a", "b"], "count": 2}
+    shot = nodes["shot"]["output"]["file"]
+    r = client.get(f"/api/workflows/runs/{run['id']}/files/{shot}")
+    assert r.status_code == 200 and r.content[:4] == b"\x89PNG"
+    assert client.get(f"/api/workflows/runs/{run['id']}/files/..%2Fx.png").status_code == 404
+    typed = [x["line"] for x in result["logs"] if x["line"].startswith("[type]")]
+    assert not any("Ann" in line for line in typed)  # typed text is never logged: it may be a password
+
+
+@pytest.mark.skipif(not __import__("os").path.exists(BROWSER), reason="no Chromium on this machine")
+def test_repeats_keep_the_same_browser_open(client, site, monkeypatch):
+    monkeypatch.setenv("XENMETA_BROWSER_PATH", BROWSER)
+    body = {
+        "name": "Browser repeat",
+        "nodes": [
+            node("t", "trigger.manual", repeat=3),
+            node("open", "browser.open", headless=True, url=site),
+            node("type", "browser.type", selector="#name", text="pass {{ iteration }}"),
+            node("read", "browser.extract", selector="#name", attribute="value"),
+        ],
+        "edges": [edge("t", "open"), edge("open", "type"), edge("type", "read")],
+    }
+    wf = client.post("/api/workflows", json=body).json()
+    result = finished(client, client.post(f"/api/workflows/{wf['id']}/run").json()["id"])
+    assert result["run"]["status"] == "done", result["logs"]
+    assert result["nodes"]["read"]["output"] == {"value": "pass 3"}
+    assert len([x for x in result["logs"] if "Browser opened" in x["line"]]) == 1
+
+
+def test_browser_steps_need_their_permission(client, make_user):
+    client.post("/api/roles", json={"name": "wf-nobrowser", "permissions": ["workflows.read", "workflows.write"]})
+    builder = make_user(["wf-nobrowser"])
+    body = {"name": "b", "nodes": [node("t", "trigger.manual"), node("o", "browser.open")], "edges": [edge("t", "o")]}
+    r = builder.post("/api/workflows", json=body)
+    assert r.status_code == 422 and "workflows.browser" in r.json()["detail"]

@@ -1,5 +1,5 @@
 import { isTrigger, nodeDef } from './nodes'
-import type { WfEdge, WfNode, WorkflowBody } from './types'
+import type { LogEvent, LogLine, RunDetail, WfEdge, WfNode, WorkflowBody } from './types'
 
 /** `http_1`, `http_2`, … — short and stable, since `{{ nodes.<id> }}` placeholders refer to it. */
 export function newNodeId(type: string, existing: readonly { id: string }[]): string {
@@ -79,6 +79,50 @@ export function pruneEdges(nodes: readonly WfNode[], edges: readonly WfEdge[]): 
     const source = byId.get(e.source)
     return source && byId.has(e.target) && outputsOf(source).includes(e.sourceHandle || 'main')
   })
+}
+
+const insert = (lines: readonly LogLine[], line: LogLine): LogLine[] => {
+  if (lines.some((l) => l.seq === line.seq)) return lines as LogLine[]
+  const next = [...lines, line]
+  return next[next.length - 2]?.seq > line.seq ? next.sort((a, b) => a.seq - b.seq) : next
+}
+
+/** A live log line into the cached run view: the run's log and, for a step's line, that step's own. */
+export function appendLog(detail: RunDetail, e: LogEvent): RunDetail {
+  const line = { seq: e.seq, line: e.line }
+  const logs = insert(detail.logs, line)
+  if (!e.node_id) return logs === detail.logs ? detail : { ...detail, logs }
+  const node = detail.nodes[e.node_id] ?? { status: 'running' as const, runs: 1 }
+  return { ...detail, logs, nodes: { ...detail.nodes, [e.node_id]: { ...node, logs: insert(node.logs ?? [], line) } } }
+}
+
+export type LineTone = 'error' | 'ok' | 'start' | 'pass' | 'plain'
+
+export const TONE_CLASS: Record<LineTone, string> = {
+  error: 'text-destructive',
+  ok: 'text-success',
+  start: 'text-muted-foreground',
+  pass: 'font-semibold text-primary',
+  plain: 'text-foreground/85',
+}
+
+export function lineTone(line: string): LineTone {
+  if (line.startsWith('ERROR') || line.startsWith('✗')) return 'error'
+  if (line.startsWith('✓')) return 'ok'
+  if (line.startsWith('▶')) return 'start'
+  if (line.startsWith('──')) return 'pass'
+  return 'plain'
+}
+
+/** Repeat settings a trigger node carries (the Run dialog starts from them). */
+export function repeatOf(trigger: WfNode | undefined) {
+  const p = trigger?.params ?? {}
+  const repeat = Number(p.repeat ?? 1)
+  return {
+    repeat: Number.isFinite(repeat) && repeat >= 0 ? Math.floor(repeat) : 1,
+    interval: Number(p.interval ?? 0) || 0,
+    continue_on_error: p.continue_on_error === true,
+  }
 }
 
 export const webhookUrl = (base: string, key: string) => `${base.replace(/\/$/, '')}/api/workflows/hooks/${encodeURIComponent(key)}`

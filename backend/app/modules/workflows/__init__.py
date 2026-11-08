@@ -27,12 +27,14 @@ module = Module(
     router=router,
     public_router=public,
     jobs=JOBS,
-    # auto: calls into private networks are allowed except in production; 1 / 0 to force
-    settings={"workflows.http_private": "auto"},
+    # http_private auto: private networks reachable on the user's own computer, not on a server; 1 / 0 to force.
+    # browser_path: a Chrome/Edge binary for browser steps; empty = find one
+    settings={"workflows.http_private": "auto", "workflows.browser_path": ""},
     permissions={
         "workflows.read": "View workflows and their runs",
         "workflows.write": "Create, edit, enable and delete workflows",
         "workflows.run": "Run workflows by hand",
+        "workflows.browser": "Use browser steps (open pages, click, type) in workflows",
     },
     event_permissions={"workflows.": "workflows.read"},
     on_startup=_startup,

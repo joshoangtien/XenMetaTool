@@ -35,8 +35,14 @@ export type WorkflowBody = { name: string; description: string; nodes: WfNode[];
 
 export type Run = Task & { trigger: string; workflow_id?: string }
 
-export type NodeReport = { status: 'running' | 'done' | 'failed'; runs: number; output?: unknown; error?: string | null; ms?: number }
+export type LogLine = { seq: number; line: string }
 
-export type RunDetail = { run: Run; nodes: Record<string, NodeReport>; logs: { seq: number; line: string }[] }
+export type NodeReport = { status: 'running' | 'done' | 'failed'; runs: number; output?: unknown; error?: string | null; ms?: number; logs?: LogLine[] }
+
+export type RunDetail = { run: Run; nodes: Record<string, NodeReport>; logs: LogLine[]; iteration: number; repeat: number }
 
 export type RunEvent = { workflow_id: string; run_id: string }
+
+export type LogEvent = RunEvent & { node_id: string | null; seq: number; line: string }
+
+export type RunOptions = { input?: unknown; repeat?: number; interval?: number; continue_on_error?: boolean }

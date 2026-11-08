@@ -4,7 +4,8 @@ import { toast } from 'sonner'
 import { describeError } from '@/core/i18n/errors'
 import { useFallbackInterval, useRealtimeEvent } from '@/core/realtime'
 import { workflowsApi, workflowKeys } from './api'
-import type { RunEvent } from './types'
+import { appendLog } from './lib'
+import type { LogEvent, RunDetail, RunEvent } from './types'
 
 const ACTIVE = new Set(['pending', 'running'])
 
@@ -23,6 +24,12 @@ export function useRuns(id: string | null) {
 }
 
 export function useRunDetail(runId: string | null) {
+  const qc = useQueryClient()
+  // step lines arrive live, between the node-level refreshes
+  useRealtimeEvent<LogEvent>('workflows.log', ({ data }) => {
+    if (!runId || data.run_id !== runId) return
+    qc.setQueryData<RunDetail>(workflowKeys.run(runId), (d) => (d ? appendLog(d, data) : d))
+  })
   return useQuery({
     queryKey: workflowKeys.run(runId ?? ''),
     queryFn: () => workflowsApi.runDetail(runId!),
@@ -30,6 +37,10 @@ export function useRunDetail(runId: string | null) {
     // events drive updates; this only covers a dropped stream while a run is still going
     refetchInterval: (q) => (q.state.data && ACTIVE.has(q.state.data.run.status) ? 5000 : false),
   })
+}
+
+export function useAccountsList(enabled: boolean) {
+  return useQuery({ queryKey: workflowKeys.accounts(), queryFn: workflowsApi.accounts, enabled, staleTime: 60_000, retry: false })
 }
 
 export function usePlatforms() {

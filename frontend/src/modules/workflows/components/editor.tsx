@@ -27,19 +27,20 @@ import { saveFile } from '@/core/platform'
 import { useTheme } from '@/core/theme'
 import { Button } from '@/shared/components/ui/button'
 import { Card } from '@/shared/components/ui/card'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/shared/components/ui/dialog'
 import { Input } from '@/shared/components/ui/input'
 import { Switch } from '@/shared/components/ui/switch'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/shared/components/ui/tabs'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/shared/components/ui/tooltip'
 import { cn } from '@/shared/lib/utils'
 import { useRunDetail, useWorkflowActions } from '../hooks'
-import { exportable, freeSpot, graphIssues, newNode, parseInput, pruneEdges, upstreamOf, webhookUrl, wouldCycle } from '../lib'
+import { exportable, freeSpot, graphIssues, newNode, pruneEdges, upstreamOf, webhookUrl, wouldCycle } from '../lib'
 import { isTrigger, NODE_DEFS, nodeDef } from '../nodes'
-import type { WfEdge, WfNode, Workflow, WorkflowBody } from '../types'
+import type { RunOptions, WfEdge, WfNode, Workflow, WorkflowBody } from '../types'
 import { FlowNodeCard, type FlowNode } from './flow-node'
 import { NodeConfig } from './node-config'
 import { DRAG_TYPE, Palette } from './palette'
+import { RunConsole } from './run-console'
+import { RunDialog } from './run-dialog'
 import { RunsPanel } from './runs-panel'
 
 const nodeTypes = { wf: FlowNodeCard }
@@ -69,7 +70,7 @@ function Canvas({ workflow, onBack }: { workflow: Workflow; onBack: () => void }
   const [tab, setTab] = useState<'node' | 'runs'>('runs')
   const [runId, setRunId] = useState<string | null>(null)
   const [runOpen, setRunOpen] = useState(false)
-  const [input, setInput] = useState('{\n  \n}')
+  const [consoleOpen, setConsoleOpen] = useState(false)
 
   const nodes = useMemo(() => fromFlow(rfNodes), [rfNodes])
   const edges = useMemo(() => fromFlowEdges(rfEdges), [rfEdges])
@@ -153,12 +154,12 @@ function Canvas({ workflow, onBack }: { workflow: Workflow; onBack: () => void }
     return result
   }
 
-  const startRun = async () => {
+  const startRun = async (options: RunOptions) => {
     if (dirty && editable && !(await save())) return
-    const r = await actions.run.mutateAsync({ id: workflow.id, input: trigger?.type === 'trigger.manual' ? parseInput(input) : {} })
+    const r = await actions.run.mutateAsync({ id: workflow.id, ...options })
     setRunOpen(false)
     setRunId(r.id)
-    setTab('runs')
+    setConsoleOpen(true) // follow the steps as they run
   }
 
   useEffect(() => {
@@ -251,7 +252,7 @@ function Canvas({ workflow, onBack }: { workflow: Workflow; onBack: () => void }
           )}
           {can('workflows.run') && (
             <Button
-              onClick={() => (trigger?.type === 'trigger.manual' ? setRunOpen(true) : void startRun())}
+              onClick={() => setRunOpen(true)}
               disabled={actions.run.isPending || !trigger}
               className="shadow-md shadow-primary/25"
             >
@@ -268,7 +269,8 @@ function Canvas({ workflow, onBack }: { workflow: Workflow; onBack: () => void }
           </Card>
         )}
 
-        <Card className={cn('relative h-[60vh] min-h-[420px] gap-0 overflow-hidden rounded-2xl p-0 shadow-soft lg:h-auto', !editable && 'lg:col-span-2')}>
+        <Card className={cn('h-[70vh] min-h-[480px] gap-0 overflow-hidden rounded-2xl p-0 shadow-soft lg:h-auto', !editable && 'lg:col-span-2')}>
+          <div className="relative min-h-0 flex-1">
           <ReactFlow
             nodes={shownNodes}
             edges={shownEdges}
@@ -317,6 +319,16 @@ function Canvas({ workflow, onBack }: { workflow: Workflow; onBack: () => void }
               </select>
             </div>
           )}
+          </div>
+          <RunConsole
+            detail={runId ? run : undefined}
+            selectedNode={selected}
+            selectedLabel={current?.name || current?.id || ''}
+            open={consoleOpen}
+            onOpenChange={setConsoleOpen}
+            canStop={can('tasks.stop')}
+            onStop={() => runId && actions.stopRun.mutate(runId)}
+          />
         </Card>
 
         <Card className="min-h-0 gap-0 overflow-hidden rounded-2xl p-0 shadow-soft">
@@ -335,6 +347,7 @@ function Canvas({ workflow, onBack }: { workflow: Workflow; onBack: () => void }
                     node={current}
                     upstream={upstream}
                     report={reports?.[current.id]}
+                    runId={runId}
                     webhook={hook}
                     onChange={(patch) => patchNode(current.id, patch)}
                     onDelete={() => deleteNode(current.id)}
@@ -345,35 +358,22 @@ function Canvas({ workflow, onBack }: { workflow: Workflow; onBack: () => void }
               )}
             </TabsContent>
             <TabsContent value="runs" className="min-h-0 flex-1 overflow-y-auto p-3">
-              <RunsPanel workflowId={workflow.id} selected={runId} onSelect={setRunId} />
+              <RunsPanel
+                workflowId={workflow.id}
+                selected={runId}
+                onSelect={(id) => {
+                  setRunId(id)
+                  if (id) setConsoleOpen(true)
+                }}
+              />
             </TabsContent>
           </Tabs>
         </Card>
       </div>
 
-      <Dialog open={runOpen} onOpenChange={setRunOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>{t('workflows.runDialog.title')}</DialogTitle>
-            <DialogDescription>{t('workflows.runDialog.desc', { ref: '{{ trigger.name }}' })}</DialogDescription>
-          </DialogHeader>
-          <textarea
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            spellCheck={false}
-            aria-label={t('workflows.runDialog.input')}
-            className="min-h-[160px] w-full rounded-md border border-input bg-transparent p-3 font-mono text-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 dark:bg-input/30"
-          />
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setRunOpen(false)}>
-              {t('workflows.cancel')}
-            </Button>
-            <Button onClick={() => void startRun()} disabled={actions.run.isPending}>
-              <Play /> {dirty && editable ? t('workflows.runDialog.saveAndRun') : t('workflows.run')}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      {runOpen && (
+        <RunDialog open={runOpen} onOpenChange={setRunOpen} trigger={trigger} saveFirst={dirty && editable} pending={actions.run.isPending} onRun={(o) => void startRun(o)} />
+      )}
     </div>
   )
 }

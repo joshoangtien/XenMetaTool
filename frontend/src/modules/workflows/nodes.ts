@@ -1,5 +1,13 @@
 import {
+  AppWindow,
   Bell,
+  Camera,
+  CircleX,
+  Keyboard,
+  MousePointer2,
+  Navigation,
+  ScanSearch,
+  TextSearch,
   CalendarClock,
   Clock,
   Globe,
@@ -20,13 +28,15 @@ import {
 export type FieldDef =
   | { key: string; kind: 'text' | 'textarea' | 'code'; placeholder?: string }
   | { key: string; kind: 'number'; min?: number; max?: number; step?: number }
-  | { key: string; kind: 'select'; options: readonly string[]; translate?: boolean }
+  /** `values`: what each option stores, when that isn't the option itself (e.g. booleans) */
+  | { key: string; kind: 'select'; options: readonly string[]; translate?: boolean; values?: readonly unknown[] }
   | { key: string; kind: 'switch' }
   | { key: string; kind: 'keyvalue' }
   | { key: string; kind: 'platform' }
   | { key: string; kind: 'action' }
+  | { key: string; kind: 'account' }
 
-export type Category = 'trigger' | 'flow' | 'data' | 'app'
+export type Category = 'trigger' | 'flow' | 'data' | 'browser' | 'app'
 
 export type NodeDef = {
   type: string
@@ -63,10 +73,32 @@ export const OPERATORS = [
   'regex',
 ] as const
 
+/** Every trigger can run the whole graph again: `repeat` times (0 = until stopped), `interval` seconds apart. */
+const REPEAT_FIELDS: readonly FieldDef[] = [
+  { key: 'repeat', kind: 'number', min: 0, max: 1000000 },
+  { key: 'interval', kind: 'number', min: 0, max: 86400, step: 1 },
+  { key: 'continue_on_error', kind: 'switch' },
+]
+const REPEAT_DEFAULTS = { repeat: 1, interval: 0, continue_on_error: false }
+const REPEAT_SHOW_IF = {
+  interval: (p: Record<string, unknown>) => Number(p.repeat ?? 1) !== 1,
+  continue_on_error: (p: Record<string, unknown>) => Number(p.repeat ?? 1) !== 1,
+}
+
 const UNARY = new Set(['is_empty', 'not_empty', 'is_true', 'is_false'])
 
 export const NODE_DEFS: readonly NodeDef[] = [
-  { type: 'trigger.manual', key: 'manual', category: 'trigger', icon: MousePointerClick, tone: 'bg-primary/15 text-primary', outputs: ['main'], fields: [], defaults: {} },
+  {
+    type: 'trigger.manual',
+    key: 'manual',
+    category: 'trigger',
+    icon: MousePointerClick,
+    tone: 'bg-primary/15 text-primary',
+    outputs: ['main'],
+    fields: REPEAT_FIELDS,
+    defaults: { ...REPEAT_DEFAULTS },
+    showIf: REPEAT_SHOW_IF,
+  },
   {
     type: 'trigger.schedule',
     key: 'schedule',
@@ -74,10 +106,21 @@ export const NODE_DEFS: readonly NodeDef[] = [
     icon: CalendarClock,
     tone: 'bg-primary/15 text-primary',
     outputs: ['main'],
-    fields: [{ key: 'minutes', kind: 'number', min: 1, max: 10080 }],
-    defaults: { minutes: 60 },
+    fields: [{ key: 'minutes', kind: 'number', min: 1, max: 10080 }, ...REPEAT_FIELDS],
+    defaults: { minutes: 60, ...REPEAT_DEFAULTS },
+    showIf: REPEAT_SHOW_IF,
   },
-  { type: 'trigger.webhook', key: 'webhook', category: 'trigger', icon: Webhook, tone: 'bg-primary/15 text-primary', outputs: ['main'], fields: [], defaults: {} },
+  {
+    type: 'trigger.webhook',
+    key: 'webhook',
+    category: 'trigger',
+    icon: Webhook,
+    tone: 'bg-primary/15 text-primary',
+    outputs: ['main'],
+    fields: REPEAT_FIELDS,
+    defaults: { ...REPEAT_DEFAULTS },
+    showIf: REPEAT_SHOW_IF,
+  },
   {
     type: 'http.request',
     key: 'http',
@@ -154,8 +197,13 @@ export const NODE_DEFS: readonly NodeDef[] = [
     icon: Repeat,
     tone: 'bg-warning/15 text-warning',
     outputs: ['item', 'done'],
-    fields: [{ key: 'items', kind: 'textarea', placeholder: '{{ nodes.http_1.body.items }}' }],
-    defaults: { items: '' },
+    fields: [
+      { key: 'mode', kind: 'select', options: ['items', 'count'], translate: true },
+      { key: 'items', kind: 'textarea', placeholder: '{{ nodes.http_1.body.items }}' },
+      { key: 'count', kind: 'number', min: 1, max: 10000 },
+    ],
+    defaults: { mode: 'items', items: '', count: 3 },
+    showIf: { items: (p) => p.mode !== 'count', count: (p) => p.mode === 'count' },
   },
   {
     type: 'flow.delay',
@@ -214,9 +262,135 @@ export const NODE_DEFS: readonly NodeDef[] = [
     ],
     defaults: { address: '', subject_contains: '', sender_contains: '', timeout: 120 },
   },
+
+  // ---- browser (Automa-style) ----
+  {
+    type: 'browser.open',
+    key: 'browserOpen',
+    category: 'browser',
+    icon: AppWindow,
+    tone: 'bg-info/15 text-info',
+    outputs: ['main'],
+    permission: 'workflows.browser',
+    fields: [
+      { key: 'headless', kind: 'select', options: ['shown', 'hidden'], translate: true, values: [false, true] },
+      { key: 'url', kind: 'text', placeholder: 'https://example.com' },
+      { key: 'profile', kind: 'select', options: ['none', 'workflow', 'account'], translate: true },
+      { key: 'account_id', kind: 'account' },
+      { key: 'width', kind: 'number', min: 320, max: 3840 },
+      { key: 'height', kind: 'number', min: 240, max: 2160 },
+    ],
+    defaults: { headless: false, url: '', profile: 'none', account_id: '', width: 1280, height: 800 },
+    showIf: { account_id: (p) => p.profile === 'account' },
+  },
+  {
+    type: 'browser.goto',
+    key: 'browserGoto',
+    category: 'browser',
+    icon: Navigation,
+    tone: 'bg-info/15 text-info',
+    outputs: ['main'],
+    permission: 'workflows.browser',
+    fields: [
+      { key: 'url', kind: 'text', placeholder: 'https://example.com/login' },
+      { key: 'wait_until', kind: 'select', options: ['load', 'domcontentloaded', 'networkidle'], translate: true },
+      { key: 'timeout', kind: 'number', min: 1, max: 300 },
+    ],
+    defaults: { url: '', wait_until: 'load', timeout: 30 },
+  },
+  {
+    type: 'browser.click',
+    key: 'browserClick',
+    category: 'browser',
+    icon: MousePointer2,
+    tone: 'bg-info/15 text-info',
+    outputs: ['main'],
+    permission: 'workflows.browser',
+    fields: [
+      { key: 'selector', kind: 'text', placeholder: '#submit, text=Đăng nhập' },
+      { key: 'button', kind: 'select', options: ['left', 'right', 'middle'], translate: true },
+      { key: 'double', kind: 'switch' },
+      { key: 'timeout', kind: 'number', min: 1, max: 300 },
+    ],
+    defaults: { selector: '', button: 'left', double: false, timeout: 30 },
+  },
+  {
+    type: 'browser.type',
+    key: 'browserType',
+    category: 'browser',
+    icon: Keyboard,
+    tone: 'bg-info/15 text-info',
+    outputs: ['main'],
+    permission: 'workflows.browser',
+    fields: [
+      { key: 'selector', kind: 'text', placeholder: 'input[name=email]' },
+      { key: 'text', kind: 'textarea', placeholder: '{{ trigger.email }}' },
+      { key: 'clear', kind: 'switch' },
+      { key: 'press_enter', kind: 'switch' },
+      { key: 'delay_ms', kind: 'number', min: 0, max: 1000 },
+      { key: 'timeout', kind: 'number', min: 1, max: 300 },
+    ],
+    defaults: { selector: '', text: '', clear: true, press_enter: false, delay_ms: 0, timeout: 30 },
+  },
+  {
+    type: 'browser.wait',
+    key: 'browserWait',
+    category: 'browser',
+    icon: ScanSearch,
+    tone: 'bg-info/15 text-info',
+    outputs: ['main'],
+    permission: 'workflows.browser',
+    fields: [
+      { key: 'selector', kind: 'text', placeholder: '.dashboard' },
+      { key: 'state', kind: 'select', options: ['visible', 'hidden', 'attached', 'detached'], translate: true },
+      { key: 'timeout', kind: 'number', min: 1, max: 600 },
+    ],
+    defaults: { selector: '', state: 'visible', timeout: 30 },
+  },
+  {
+    type: 'browser.extract',
+    key: 'browserExtract',
+    category: 'browser',
+    icon: TextSearch,
+    tone: 'bg-info/15 text-info',
+    outputs: ['main'],
+    permission: 'workflows.browser',
+    fields: [
+      { key: 'selector', kind: 'text', placeholder: '.price' },
+      { key: 'attribute', kind: 'text', placeholder: 'href' },
+      { key: 'all', kind: 'switch' },
+      { key: 'timeout', kind: 'number', min: 1, max: 300 },
+    ],
+    defaults: { selector: '', attribute: '', all: false, timeout: 30 },
+  },
+  {
+    type: 'browser.screenshot',
+    key: 'browserScreenshot',
+    category: 'browser',
+    icon: Camera,
+    tone: 'bg-info/15 text-info',
+    outputs: ['main'],
+    permission: 'workflows.browser',
+    fields: [
+      { key: 'full_page', kind: 'switch' },
+      { key: 'selector', kind: 'text', placeholder: '' },
+    ],
+    defaults: { full_page: false, selector: '' },
+  },
+  {
+    type: 'browser.close',
+    key: 'browserClose',
+    category: 'browser',
+    icon: CircleX,
+    tone: 'bg-info/15 text-info',
+    outputs: ['main'],
+    permission: 'workflows.browser',
+    fields: [],
+    defaults: {},
+  },
 ]
 
-export const CATEGORIES: readonly Category[] = ['trigger', 'data', 'flow', 'app']
+export const CATEGORIES: readonly Category[] = ['trigger', 'data', 'flow', 'browser', 'app']
 
 const BY_TYPE = new Map(NODE_DEFS.map((d) => [d.type, d]))
 

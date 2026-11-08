@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { Braces, Copy, Plus, Trash2, X } from 'lucide-react'
@@ -8,7 +9,9 @@ import { Label } from '@/shared/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/shared/components/ui/select'
 import { Switch } from '@/shared/components/ui/switch'
 import { cn } from '@/shared/lib/utils'
-import { usePlatforms } from '../hooks'
+import { useAccountsList, usePlatforms } from '../hooks'
+import { workflowsApi } from '../api'
+import { lineTone, TONE_CLASS } from '../lib'
 import { isTrigger, nodeDef, type FieldDef } from '../nodes'
 import type { NodeReport, OnError, WfNode } from '../types'
 
@@ -45,6 +48,7 @@ function KeyValueEditor({ id, value, onChange }: { id: string; value: KV[]; onCh
 function Field({ field, node, onParam }: { field: FieldDef; node: WfNode; onParam: (key: string, value: unknown) => void }) {
   const { t, i18n } = useTranslation()
   const platforms = usePlatforms()
+  const accounts = useAccountsList(field.kind === 'account')
   const value = node.params[field.key]
   const id = `wf-${node.id}-${field.key}`
 
@@ -84,14 +88,23 @@ function Field({ field, node, onParam }: { field: FieldDef; node: WfNode; onPara
       )
       break
     case 'switch':
-      control = <Switch id={id} checked={value !== false} onCheckedChange={(v) => onParam(field.key, v)} />
+      control = <Switch id={id} checked={(value ?? nodeDef(node.type)?.defaults[field.key]) === true} onCheckedChange={(v) => onParam(field.key, v)} />
       break
     case 'keyvalue':
       control = <KeyValueEditor id={id} value={Array.isArray(value) ? (value as KV[]) : []} onChange={(v) => onParam(field.key, v)} />
       break
-    case 'select':
+    case 'select': {
+      // an option may store something else than its name (shown/hidden → false/true)
+      const index = field.values ? field.values.findIndex((v) => v === (value ?? field.values![0])) : field.options.indexOf(asText(value))
+      const current = field.options[index] ?? (field.values ? field.options[0] : asText(value))
       control = (
-        <Select value={asText(value) || NONE} onValueChange={(v) => onParam(field.key, v === NONE ? '' : v)}>
+        <Select
+          value={current || NONE}
+          onValueChange={(v) => {
+            const option = v === NONE ? '' : v
+            onParam(field.key, field.values ? field.values[field.options.indexOf(option)] : option)
+          }}
+        >
           <SelectTrigger id={id} size="sm" className="w-full text-xs">
             <SelectValue />
           </SelectTrigger>
@@ -105,6 +118,27 @@ function Field({ field, node, onParam }: { field: FieldDef; node: WfNode; onPara
         </Select>
       )
       break
+    }
+    case 'account': {
+      const list = accounts.data ?? []
+      control = list.length ? (
+        <Select value={asText(value) || undefined} onValueChange={(v) => onParam(field.key, v)}>
+          <SelectTrigger id={id} size="sm" className="w-full text-xs">
+            <SelectValue placeholder={t('workflows.config.choose')} />
+          </SelectTrigger>
+          <SelectContent>
+            {list.map((a) => (
+              <SelectItem key={a.id} value={a.id} className="text-xs">
+                {a.email} · {a.platform}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      ) : (
+        <Input id={id} className="h-8 font-mono text-xs" value={asText(value)} onChange={(e) => onParam(field.key, e.target.value)} placeholder="account id" />
+      )
+      break
+    }
     case 'platform':
     case 'action': {
       const list = platforms.data?.filter((p) => p.actions.length) ?? []
@@ -138,9 +172,12 @@ function Field({ field, node, onParam }: { field: FieldDef; node: WfNode; onPara
         {t(`workflows.fields.${field.key}` as 'workflows.fields.url')}
       </Label>
       {control}
+      {HINTS.has(field.key) && <p className="text-[11px] leading-snug text-muted-foreground">{t(`workflows.hints.${field.key}` as 'workflows.hints.selector')}</p>}
     </div>
   )
 }
+
+const HINTS = new Set(['selector', 'repeat', 'headless', 'profile', 'attribute'])
 
 function Variables({ nodeId, upstream }: { nodeId: string; upstream: WfNode[] }) {
   const { t } = useTranslation()
@@ -172,10 +209,42 @@ function Variables({ nodeId, upstream }: { nodeId: string; upstream: WfNode[] })
   )
 }
 
+const isScreenshot = (v: unknown): v is { file: string } => !!v && typeof v === 'object' && typeof (v as { file?: unknown }).file === 'string'
+
+function Screenshot({ runId, file }: { runId: string; file: string }) {
+  const { t } = useTranslation()
+  const [loaded, setLoaded] = useState<{ key: string; src: string } | null>(null)
+  const key = `${runId}/${file}`
+  useEffect(() => {
+    let url: string | null = null
+    let cancelled = false
+    workflowsApi
+      .file(runId, file)
+      .then((u) => {
+        url = u
+        if (cancelled) URL.revokeObjectURL(u)
+        else setLoaded({ key: `${runId}/${file}`, src: u })
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
+      if (url) URL.revokeObjectURL(url)
+    }
+  }, [runId, file])
+  const src = loaded?.key === key ? loaded.src : null
+  if (!src) return <div className="h-32 animate-pulse rounded-lg bg-muted" />
+  return (
+    <a href={src} target="_blank" rel="noreferrer" title={t('workflows.config.openImage')}>
+      <img src={src} alt={file} className="w-full rounded-lg border" />
+    </a>
+  )
+}
+
 export function NodeConfig({
   node,
   upstream,
   report,
+  runId,
   webhook,
   onChange,
   onDelete,
@@ -183,6 +252,7 @@ export function NodeConfig({
   node: WfNode
   upstream: WfNode[]
   report?: NodeReport
+  runId?: string | null
   webhook?: string | null
   onChange: (patch: Partial<WfNode>) => void
   onDelete: () => void
@@ -256,10 +326,24 @@ export function NodeConfig({
 
       {!trigger && <Variables nodeId={node.id} upstream={upstream} />}
 
+      {report?.logs && report.logs.length > 0 && (
+        <div className="space-y-1.5">
+          <div className="text-xs font-medium">{t('workflows.config.stepLogs')}</div>
+          <div className="max-h-48 overflow-auto rounded-lg bg-muted/60 p-2 font-mono text-[11px] leading-5 dark:bg-black/30">
+            {report.logs.map((l) => (
+              <div key={l.seq} className={cn('break-all', TONE_CLASS[lineTone(l.line)])}>
+                {l.line}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
       {report && (
         <div className="space-y-1.5">
           <div className="text-xs font-medium">{t('workflows.config.lastOutput')}</div>
           {report.error && <div className="rounded-lg bg-destructive/10 p-2 text-xs break-words text-destructive">{report.error}</div>}
+          {runId && isScreenshot(report.output) && <Screenshot runId={runId} file={report.output.file} />}
           {report.output !== undefined && (
             <pre className="max-h-64 overflow-auto rounded-lg bg-muted/60 p-2 font-mono text-[11px] leading-relaxed break-all whitespace-pre-wrap">
               {JSON.stringify(report.output, null, 2)}

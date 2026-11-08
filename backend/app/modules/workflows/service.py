@@ -3,12 +3,14 @@
 import asyncio
 import logging
 import secrets
+import shutil
 from datetime import timedelta
 from typing import Any
 
 from pydantic import BaseModel, Field, ValidationError
 from sqlmodel import Session, col, select, update
 
+from app.core.config import get_settings
 from app.core.errors import AppError
 from app.db import new_id, session_scope, utcnow
 from app.modules.tasks.models import Task
@@ -188,15 +190,22 @@ def set_enabled(s: Session, wf: Workflow, enabled: bool) -> Workflow:
 
 
 def delete(s: Session, wf: Workflow) -> None:
+    run_ids = list(s.exec(select(WorkflowRun.id).where(WorkflowRun.workflow_id == wf.id)).all())
     s.delete(wf)
     s.commit()
+    # screenshots of its runs and its browser profile (cookies) go with it
+    root = get_settings().data_dir
+    for run_id in run_ids:
+        shutil.rmtree(root / "workflow-files" / run_id, ignore_errors=True)
+    shutil.rmtree(root / "workflow-profiles" / wf.id, ignore_errors=True)
     changed(wf.id)
 
 
-def start_run(wf: Workflow, data: Any, trigger: str, by: str | None) -> Task:
+def start_run(wf: Workflow, data: Any, trigger: str, by: str | None, **repeat: Any) -> Task:
     if not wf.nodes:
         raise AppError(422, "The workflow is empty", "workflow_invalid")
-    task = runner.submit(JOB, f"⚡ {wf.name}"[:200], {"workflow_id": wf.id, "input": data}, created_by=by)
+    params = {"workflow_id": wf.id, "input": data, **{k: v for k, v in repeat.items() if v is not None}}
+    task = runner.submit(JOB, f"⚡ {wf.name}"[:200], params, created_by=by)
     link_run(task.id, wf.id, trigger)
     get_bus().publish("workflows.run", {"workflow_id": wf.id, "run_id": task.id})
     return task
