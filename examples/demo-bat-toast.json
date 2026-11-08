@@ -1,0 +1,172 @@
+{
+  "name": "Demo: bắt toast sau khi bấm nút",
+  "description": "Minh hoạ node 'Bắt toast'. Mở trang → bắt đầu theo dõi (watch) TRƯỚC khi bấm → bấm nút → đọc (read, chờ 5s) các toast hiện lên → ghi log. SỬA: URL ở bước 'Mở trang', selector nút ở bước 'Bấm nút' và selector toast nếu trang không dùng .el-message/.el-notification.",
+  "nodes": [
+    {
+      "id": "manual_1",
+      "type": "trigger.manual",
+      "name": "Bắt đầu",
+      "params": {
+        "repeat": 1,
+        "interval": 0,
+        "continue_on_error": false
+      },
+      "position": {
+        "x": 0,
+        "y": 0
+      },
+      "onError": "stop"
+    },
+    {
+      "id": "open_1",
+      "type": "browser.open",
+      "name": "Mở trình duyệt",
+      "params": {
+        "headless": false,
+        "url": "",
+        "profile": "none",
+        "account_id": "",
+        "width": 1200,
+        "height": 800
+      },
+      "position": {
+        "x": 240,
+        "y": 0
+      },
+      "onError": "stop"
+    },
+    {
+      "id": "goto_1",
+      "type": "browser.goto",
+      "name": "Mở trang",
+      "params": {
+        "url": "https://example.com/",
+        "wait_until": "load",
+        "timeout": 60
+      },
+      "position": {
+        "x": 480,
+        "y": 0
+      },
+      "onError": "stop"
+    },
+    {
+      "id": "watch_1",
+      "type": "browser.toast",
+      "name": "Theo dõi toast (trước khi bấm)",
+      "params": {
+        "action": "watch",
+        "selector": ".el-message, .el-notification",
+        "wait": 0
+      },
+      "position": {
+        "x": 720,
+        "y": 0
+      },
+      "onError": "stop"
+    },
+    {
+      "id": "click_1",
+      "type": "browser.click",
+      "name": "Bấm nút",
+      "params": {
+        "selector": "button",
+        "button": "left",
+        "double": false,
+        "timeout": 30
+      },
+      "position": {
+        "x": 960,
+        "y": 0
+      },
+      "onError": "stop"
+    },
+    {
+      "id": "read_1",
+      "type": "browser.toast",
+      "name": "Đọc toast đã bắt được",
+      "params": {
+        "action": "read",
+        "selector": ".el-message, .el-notification",
+        "wait": 5
+      },
+      "position": {
+        "x": 1200,
+        "y": 0
+      },
+      "onError": "stop"
+    },
+    {
+      "id": "log_1",
+      "type": "log",
+      "name": "Ghi log toast",
+      "params": {
+        "message": "Bắt được {{ nodes.read_1.count }} toast — gần nhất: {{ nodes.read_1.last }}"
+      },
+      "position": {
+        "x": 1440,
+        "y": 0
+      },
+      "onError": "stop"
+    },
+    {
+      "id": "notify_1",
+      "type": "notify",
+      "name": "Thông báo kết quả",
+      "params": {
+        "title": "Toast: {{ nodes.read_1.last }}",
+        "message": "Tổng {{ nodes.read_1.count }}",
+        "level": "info"
+      },
+      "position": {
+        "x": 1680,
+        "y": 0
+      },
+      "onError": "stop"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e_manual_1_main_open_1",
+      "source": "manual_1",
+      "target": "open_1",
+      "sourceHandle": "main"
+    },
+    {
+      "id": "e_open_1_main_goto_1",
+      "source": "open_1",
+      "target": "goto_1",
+      "sourceHandle": "main"
+    },
+    {
+      "id": "e_goto_1_main_watch_1",
+      "source": "goto_1",
+      "target": "watch_1",
+      "sourceHandle": "main"
+    },
+    {
+      "id": "e_watch_1_main_click_1",
+      "source": "watch_1",
+      "target": "click_1",
+      "sourceHandle": "main"
+    },
+    {
+      "id": "e_click_1_main_read_1",
+      "source": "click_1",
+      "target": "read_1",
+      "sourceHandle": "main"
+    },
+    {
+      "id": "e_read_1_main_log_1",
+      "source": "read_1",
+      "target": "log_1",
+      "sourceHandle": "main"
+    },
+    {
+      "id": "e_log_1_main_notify_1",
+      "source": "log_1",
+      "target": "notify_1",
+      "sourceHandle": "main"
+    }
+  ]
+}
