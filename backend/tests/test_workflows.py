@@ -1,4 +1,6 @@
 import asyncio
+import importlib.util
+import os
 from datetime import timedelta
 
 import httpx
@@ -312,6 +314,18 @@ def test_loop_can_count(client):
 # ---- browser ----
 
 BROWSER = "/opt/pw-browsers/chromium"
+
+
+def _engine_browser_ready() -> bool:
+    """The workflow engine launches the browser through cloakbrowser, which needs the package and a license."""
+    if not os.path.exists(BROWSER):
+        return False
+    if importlib.util.find_spec("cloakbrowser") is None:
+        return False
+    return bool(os.environ.get("CLOAKBROWSER_LICENSE_KEY"))
+
+
+ENGINE_BROWSER = _engine_browser_ready()
 PAGE = b"""<!doctype html><title>Form</title>
 <input id="name"><button id="go" onclick="greet()">Go</button>
 <p id="out"></p><ul><li>a</li><li>b</li></ul>
@@ -339,7 +353,7 @@ def site():
     server.shutdown()
 
 
-@pytest.mark.skipif(not __import__("os").path.exists(BROWSER), reason="no Chromium on this machine")
+@pytest.mark.skipif(not ENGINE_BROWSER, reason="CloakBrowser not set up")
 def test_browser_steps_fill_a_form_and_read_the_page(client, site, monkeypatch):
     monkeypatch.setenv("XENMETA_BROWSER_PATH", BROWSER)
     body = {
@@ -378,7 +392,7 @@ def test_browser_steps_fill_a_form_and_read_the_page(client, site, monkeypatch):
     assert not any("Ann" in line for line in typed)  # typed text is never logged: it may be a password
 
 
-@pytest.mark.skipif(not __import__("os").path.exists(BROWSER), reason="no Chromium on this machine")
+@pytest.mark.skipif(not ENGINE_BROWSER, reason="CloakBrowser not set up")
 def test_repeats_keep_the_same_browser_open(client, site, monkeypatch):
     monkeypatch.setenv("XENMETA_BROWSER_PATH", BROWSER)
     body = {
@@ -454,7 +468,7 @@ def scenario_site():
     server.shutdown()
 
 
-@pytest.mark.skipif(not __import__("os").path.exists(BROWSER), reason="no Chromium on this machine")
+@pytest.mark.skipif(not ENGINE_BROWSER, reason="CloakBrowser not set up")
 def test_fill_form_repeatedly_saving_successes_and_reporting_failures(client, scenario_site, monkeypatch):
     monkeypatch.setenv("XENMETA_BROWSER_PATH", BROWSER)
     fill = [
@@ -587,7 +601,7 @@ def test_random_values_and_csv_formula_guard(client):
     assert csv_text.splitlines()[1].endswith(",'=1+1")  # not run as a formula in a spreadsheet
 
 
-@pytest.mark.skipif(not __import__("os").path.exists(BROWSER), reason="no Chromium on this machine")
+@pytest.mark.skipif(not ENGINE_BROWSER, reason="CloakBrowser not set up")
 def test_browser_wait_filled_waits_for_a_value(client, monkeypatch):
     import http.server
     import threading
@@ -623,3 +637,34 @@ def test_browser_wait_filled_waits_for_a_value(client, monkeypatch):
     assert result["run"]["status"] == "done", result["logs"]
     assert result["nodes"]["read"]["output"] == {"value": "abc123"}
     srv.shutdown()
+
+
+@pytest.mark.skipif(not __import__("os").path.exists(BROWSER), reason="no Chromium on this machine")
+def test_toast_observer_captures_transient_messages():
+    """The toast watcher must catch a message that appears and disappears before it's read."""
+    import asyncio
+
+    from playwright.async_api import async_playwright
+
+    from app.modules.workflows.browser import _TOAST_READ, _TOAST_WATCH
+
+    html = """<!doctype html><meta charset=utf-8><button id=go onclick="fire()">Save</button>
+    <script>function fire(){const d=document.createElement('div');d.className='el-message el-message--success';
+    d.textContent='Saved OK';document.body.appendChild(d);setTimeout(()=>d.remove(),300);}</script>"""
+
+    async def run() -> list[str]:
+        async with async_playwright() as pw:
+            b = await pw.chromium.launch(executable_path=BROWSER, headless=True)
+            pg = await b.new_page()
+            await pg.set_content(html)
+            await pg.evaluate(_TOAST_WATCH, ".el-message, .el-notification")
+            await pg.click("#go")
+            await asyncio.sleep(0.8)  # the toast is gone by now
+            captured = await pg.evaluate(_TOAST_READ)
+            empty = await pg.evaluate(_TOAST_READ)  # buffer cleared after a read
+            await b.close()
+            return [captured, empty]
+
+    captured, empty = asyncio.run(run())
+    assert captured == ["Saved OK"]
+    assert empty == []

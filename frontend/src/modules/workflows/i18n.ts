@@ -155,6 +155,7 @@ const vi = {
     save: { label: 'Lưu dữ liệu', desc: 'Lưu một dòng vào bảng Dữ liệu của workflow (xuất CSV được)' },
     browserFill: { label: 'Điền form', desc: 'Điền nhiều ô cùng lúc rồi bấm nút gửi' },
     browserCheck: { label: 'Kiểm tra kết quả', desc: 'Chờ dấu hiệu thành công hoặc thất bại trên trang rồi rẽ nhánh' },
+    browserToast: { label: 'Bắt toast', desc: 'Theo dõi (watch) rồi đọc (read) các thông báo toast hiện lên, kể cả loại tự biến mất' },
   },
   fields: {
     minutes: 'Chu kỳ (phút)',
@@ -210,6 +211,7 @@ const vi = {
     success: 'Phần tử báo thành công',
     failure: 'Phần tử báo thất bại',
     kind: 'Loại',
+    wait: 'Chờ tối đa để bắt (giây)',
   },
   options: {
     headless: { shown: 'Hiển thị cửa sổ', hidden: 'Chạy ẩn (headless)' },
@@ -238,6 +240,7 @@ const vi = {
       is_false: 'là false',
       regex: 'khớp regex',
     },
+    action: { watch: 'Bắt đầu theo dõi (trước khi bấm)', read: 'Đọc toast đã bắt được' },
   },
   config: {
     name: 'Tên hiển thị',
@@ -428,6 +431,7 @@ const en: WorkflowsMessages = {
     save: { label: 'Save data', desc: 'Store a row in the workflow’s Data table (exportable as CSV)' },
     browserFill: { label: 'Fill form', desc: 'Fill several fields at once, then press the submit button' },
     browserCheck: { label: 'Check result', desc: 'Wait for a success or failure sign on the page and branch' },
+    browserToast: { label: 'Catch toast', desc: 'Watch, then read, toast messages that pop up — even ones that auto-dismiss' },
   },
   fields: {
     minutes: 'Every (minutes)',
@@ -450,7 +454,6 @@ const en: WorkflowsMessages = {
     seconds: 'Seconds',
     mode: 'Mode',
     platform: 'Platform',
-    action: 'Action',
     validity: 'Only accounts with status',
     tag: 'Only accounts tagged',
     ids: 'Account ids (empty = all)',
@@ -483,6 +486,8 @@ const en: WorkflowsMessages = {
     success: 'Element that means success',
     failure: 'Element that means failure',
     kind: 'Kind',
+    action: 'Action',
+    wait: 'Wait up to (seconds)',
   },
   options: {
     headless: { shown: 'Show the window', hidden: 'Hidden (headless)' },
@@ -511,6 +516,7 @@ const en: WorkflowsMessages = {
       is_false: 'is false',
       regex: 'matches regex',
     },
+    action: { watch: 'Start watching (before the click)', read: 'Read captured toasts' },
   },
   config: {
     name: 'Display name',
@@ -699,6 +705,7 @@ const zh: WorkflowsMessages = {
     save: { label: '保存数据', desc: '在工作流的数据表中保存一行（可导出 CSV）' },
     browserFill: { label: '填写表单', desc: '一次填写多个输入框，然后点击提交按钮' },
     browserCheck: { label: '检查结果', desc: '等待页面出现成功或失败的标志并分支' },
+    browserToast: { label: '捕获提示', desc: '先 watch 再 read 弹出的 toast 提示，包括自动消失的' },
   },
   fields: {
     minutes: '间隔（分钟）',
@@ -721,7 +728,6 @@ const zh: WorkflowsMessages = {
     seconds: '秒数',
     mode: '模式',
     platform: '平台',
-    action: '操作',
     validity: '仅限状态为',
     tag: '仅限带标签',
     ids: '账号 ID（留空 = 全部）',
@@ -754,6 +760,8 @@ const zh: WorkflowsMessages = {
     success: '表示成功的元素',
     failure: '表示失败的元素',
     kind: '类型',
+    action: '操作',
+    wait: '最多等待（秒）',
   },
   options: {
     headless: { shown: '显示窗口', hidden: '隐藏（headless）' },
@@ -782,6 +790,7 @@ const zh: WorkflowsMessages = {
       is_false: '为 false',
       regex: '匹配正则',
     },
+    action: { watch: '开始监听（点击前）', read: '读取已捕获的提示' },
   },
   config: {
     name: '显示名称',

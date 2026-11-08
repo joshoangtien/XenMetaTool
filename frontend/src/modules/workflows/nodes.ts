@@ -1,5 +1,6 @@
 import {
   AppWindow,
+  MessageSquareWarning,
   Database,
   Dices,
   TextCursorInput,
@@ -419,6 +420,22 @@ export const NODE_DEFS: readonly NodeDef[] = [
       { key: 'timeout', kind: 'number', min: 1, max: 300 },
     ],
     defaults: { selector: '', attribute: '', all: false, timeout: 30 },
+  },
+  {
+    type: 'browser.toast',
+    key: 'browserToast',
+    category: 'browser',
+    icon: MessageSquareWarning,
+    tone: 'bg-info/15 text-info',
+    outputs: ['main'],
+    permission: 'workflows.browser',
+    fields: [
+      { key: 'action', kind: 'select', options: ['watch', 'read'], translate: true },
+      { key: 'selector', kind: 'text', placeholder: '.el-message, .el-notification' },
+      { key: 'wait', kind: 'number', min: 0, max: 60 },
+    ],
+    defaults: { action: 'read', selector: '.el-message, .el-notification', wait: 0 },
+    showIf: { wait: (p) => p.action === 'read' },
   },
   {
     type: 'browser.screenshot',

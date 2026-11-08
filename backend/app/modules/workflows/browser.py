@@ -493,6 +493,62 @@ async def _screenshot(ctx: NodeContext, p: ScreenshotParams) -> NodeResult:
     return NodeResult({"file": name, "url": page.url})
 
 
+# Toasts (Element Plus `.el-message`, notifications, snackbars) appear and disappear on their own, so reading once
+# after an action usually misses them. "watch" installs a DOM observer that buffers every matching message as it
+# appears; "read" returns and clears the buffer. Put "watch" before the action, "read" after.
+_TOAST_WATCH = """(selector) => {
+  if (!window.__xmToast) {
+    window.__xmToast = { buf: [], sel: selector, seen: new WeakSet() };
+    const t = window.__xmToast;
+    const grab = (node) => {
+      if (!node || node.nodeType !== 1) return;
+      const els = [];
+      if (node.matches && node.matches(t.sel)) els.push(node);
+      if (node.querySelectorAll) els.push(...node.querySelectorAll(t.sel));
+      for (const el of els) {
+        if (t.seen.has(el)) continue;
+        t.seen.add(el);
+        const text = (el.innerText || el.textContent || '').trim();
+        if (text) t.buf.push(text);
+      }
+    };
+    t.obs = new MutationObserver((muts) => { for (const m of muts) for (const n of m.addedNodes) grab(n); });
+    t.obs.observe(document.documentElement, { childList: true, subtree: true });
+    document.querySelectorAll(t.sel).forEach(grab);
+  } else {
+    window.__xmToast.sel = selector;
+  }
+}"""
+_TOAST_READ = "() => { const t = window.__xmToast; if (!t) return []; const b = t.buf; t.buf = []; return b; }"
+
+
+class ToastParams(_Text):
+    action: Literal["watch", "read"] = "read"
+    selector: str = Field(default=".el-message, .el-notification", max_length=1000)
+    wait: float = Field(default=0, ge=0, le=60)  # read: poll up to this long for at least one message
+
+
+async def _toast(ctx: NodeContext, p: ToastParams) -> NodeResult:
+    page = await ctx.browser().current(ctx.log)
+    if p.action == "watch":
+        await page.evaluate(_TOAST_WATCH, p.selector)
+        ctx.log(f"Watching toasts ({p.selector})")
+        return NodeResult({"watching": True})
+    deadline = asyncio.get_running_loop().time() + p.wait
+    toasts: list[str] = []
+    while True:
+        try:
+            toasts.extend(await page.evaluate(_TOAST_READ))
+        except Exception:  # noqa: BLE001 — a navigation can wipe the buffer; report what we have
+            break
+        if toasts or asyncio.get_running_loop().time() >= deadline:
+            break
+        await asyncio.sleep(0.25)
+    if toasts:
+        ctx.log("Toasts: " + " | ".join(toasts)[:500])
+    return NodeResult({"toasts": toasts, "last": toasts[-1] if toasts else "", "count": len(toasts)})
+
+
 class NoParams(BaseModel):
     pass
 
@@ -516,6 +572,7 @@ BROWSER_NODES: dict[str, NodeType] = {
     "browser.fill": NodeType(FillParams, _fill, permission=BROWSER),
     "browser.check": NodeType(CheckParams, _check, outputs=("success", "failure"), permission=BROWSER),
     "browser.extract": NodeType(ExtractParams, _extract, permission=BROWSER),
+    "browser.toast": NodeType(ToastParams, _toast, permission=BROWSER),
     "browser.screenshot": NodeType(ScreenshotParams, _screenshot, permission=BROWSER),
     "browser.close": NodeType(NoParams, _close, permission=BROWSER),
 }
