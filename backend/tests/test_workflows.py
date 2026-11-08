@@ -552,3 +552,41 @@ def test_random_values_and_csv_formula_guard(client):
     finished(client, client.post(f"/api/workflows/{wf['id']}/run").json()["id"])
     csv_text = client.get(f"/api/workflows/{wf['id']}/records.csv").content.decode("utf-8-sig")
     assert csv_text.splitlines()[1].endswith(",'=1+1")  # not run as a formula in a spreadsheet
+
+
+@pytest.mark.skipif(not __import__("os").path.exists(BROWSER), reason="no Chromium on this machine")
+def test_browser_wait_filled_waits_for_a_value(client, monkeypatch):
+    import http.server
+    import threading
+
+    page = b"""<!doctype html><meta charset="utf-8"><title>T</title><input id="tok" value="">
+    <script>setTimeout(() => { document.getElementById('tok').value = 'abc123'; }, 800);</script>"""
+
+    class H(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):  # noqa: N802
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html")
+            self.end_headers()
+            self.wfile.write(page)
+
+        def log_message(self, *a):
+            pass
+
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    monkeypatch.setenv("XENMETA_BROWSER_PATH", BROWSER)
+    body = {
+        "name": "Wait filled",
+        "nodes": [
+            node("t", "trigger.manual"),
+            node("open", "browser.open", headless=True, url=f"http://127.0.0.1:{srv.server_port}/"),
+            node("wait", "browser.wait", selector="#tok", state="filled", timeout=10),
+            node("read", "browser.extract", selector="#tok", attribute="value"),
+        ],
+        "edges": [edge("t", "open"), edge("open", "wait"), edge("wait", "read")],
+    }
+    wf = client.post("/api/workflows", json=body).json()
+    result = finished(client, client.post(f"/api/workflows/{wf['id']}/run").json()["id"], timeout=30)
+    assert result["run"]["status"] == "done", result["logs"]
+    assert result["nodes"]["read"]["output"] == {"value": "abc123"}
+    srv.shutdown()

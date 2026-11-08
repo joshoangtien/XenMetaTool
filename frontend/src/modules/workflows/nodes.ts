@@ -368,7 +368,7 @@ export const NODE_DEFS: readonly NodeDef[] = [
     permission: 'workflows.browser',
     fields: [
       { key: 'selector', kind: 'text', placeholder: '.dashboard' },
-      { key: 'state', kind: 'select', options: ['visible', 'hidden', 'attached', 'detached'], translate: true },
+      { key: 'state', kind: 'select', options: ['visible', 'hidden', 'attached', 'detached', 'filled'], translate: true },
       { key: 'timeout', kind: 'number', min: 1, max: 600 },
     ],
     defaults: { selector: '', state: 'visible', timeout: 30 },

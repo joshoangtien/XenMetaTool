@@ -1,6 +1,6 @@
 {
-  "name": "Cloud Mail - đăng ký (bạn tick captcha, máy bấm nút)",
-  "description": "Máy điền form và bấm Sign up; BẠN chỉ tick captcha 'I'm human' trong cửa sổ Chrome. Sau cú bấm lần 1, máy chờ 25 giây cho bạn tick rồi tự bấm lần 2 và đọc kết quả. Nếu bạn cần nhiều thời gian hơn, tăng số giây ở bước 'Chờ bạn tick captcha'. SỬA: URL, PASSWORD (trùng Password+Confirm), INVITE. Chạy 1 lần.",
+  "name": "Cloud Mail - đăng ký lặp lại",
+  "description": "Bấm Sign up lần 1 → Turnstile tự verify → CHỜ token có giá trị (state 'filled') → bấm lần 2 để đăng ký. Không bấm sớm nên không dính 'Please verify that you are human'. SỬA: URL, PASSWORD (trùng Password+Confirm), INVITE. Tăng timeout bước chờ token nếu mạng chậm.",
   "nodes": [
     {
       "id": "manual_1",
@@ -136,7 +136,7 @@
     {
       "id": "click_1",
       "type": "browser.click",
-      "name": "Bấm Sign up lần 1",
+      "name": "Bấm Sign up lần 1 (kích hoạt verify)",
       "params": {
         "selector": "button.el-button--primary.btn:visible",
         "button": "left",
@@ -150,13 +150,13 @@
       "onError": "stop"
     },
     {
-      "id": "notify_do",
-      "type": "notify",
-      "name": "➡ Tick captcha giúp (còn 25s)",
+      "id": "wait_token",
+      "type": "browser.wait",
+      "name": "Chờ captcha verify xong (token)",
       "params": {
-        "title": "Tick captcha 'I\\'m human' ngay",
-        "message": "Máy sẽ tự bấm Sign up sau 25 giây",
-        "level": "warning"
+        "selector": "input[name=\"cf-turnstile-response\"]",
+        "state": "filled",
+        "timeout": 60
       },
       "position": {
         "x": 2080,
@@ -165,22 +165,9 @@
       "onError": "stop"
     },
     {
-      "id": "delay_human",
-      "type": "flow.delay",
-      "name": "Chờ bạn tick captcha",
-      "params": {
-        "seconds": 25
-      },
-      "position": {
-        "x": 2340,
-        "y": 0
-      },
-      "onError": "stop"
-    },
-    {
       "id": "click_2",
       "type": "browser.click",
-      "name": "Bấm Sign up lần 2",
+      "name": "Bấm Sign up lần 2 (đăng ký)",
       "params": {
         "selector": "button.el-button--primary.btn:visible",
         "button": "left",
@@ -188,7 +175,7 @@
         "timeout": 30
       },
       "position": {
-        "x": 2600,
+        "x": 2340,
         "y": 0
       },
       "onError": "stop"
@@ -203,7 +190,7 @@
         "timeout": 45
       },
       "position": {
-        "x": 2860,
+        "x": 2600,
         "y": 0
       },
       "onError": "branch"
@@ -229,7 +216,7 @@
         ]
       },
       "position": {
-        "x": 3120,
+        "x": 2860,
         "y": -110
       },
       "onError": "stop"
@@ -243,7 +230,7 @@
         "selector": ""
       },
       "position": {
-        "x": 3380,
+        "x": 3120,
         "y": -110
       },
       "onError": "stop"
@@ -258,7 +245,7 @@
         "level": "error"
       },
       "position": {
-        "x": 3120,
+        "x": 2860,
         "y": 110
       },
       "onError": "stop"
@@ -308,20 +295,14 @@
       "sourceHandle": "main"
     },
     {
-      "id": "e_click_1_main_notify_do",
+      "id": "e_click_1_main_wait_token",
       "source": "click_1",
-      "target": "notify_do",
+      "target": "wait_token",
       "sourceHandle": "main"
     },
     {
-      "id": "e_notify_do_main_delay_human",
-      "source": "notify_do",
-      "target": "delay_human",
-      "sourceHandle": "main"
-    },
-    {
-      "id": "e_delay_human_main_click_2",
-      "source": "delay_human",
+      "id": "e_wait_token_main_click_2",
+      "source": "wait_token",
       "target": "click_2",
       "sourceHandle": "main"
     },

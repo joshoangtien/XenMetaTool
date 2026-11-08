@@ -308,9 +308,13 @@ async def _type(ctx: NodeContext, p: TypeParams) -> NodeResult:
     return NodeResult({"typed": len(p.text)})
 
 
+# "filled": wait until the element's value / text is non-empty — e.g. a captcha token field after it resolves.
+WAIT_STATES = ("visible", "hidden", "attached", "detached", "filled")
+
+
 class WaitForParams(_Text):
     selector: str = Field(min_length=1, max_length=1000)
-    state: Literal["visible", "hidden", "attached", "detached"] = "visible"
+    state: Literal[WAIT_STATES] = "visible"  # type: ignore[valid-type]
     timeout: float = Field(default=30, ge=1, le=600)
 
 
@@ -318,10 +322,20 @@ async def _wait_for(ctx: NodeContext, p: WaitForParams) -> NodeResult:
     page = await ctx.browser().current(ctx.log)
     ctx.log(f"Wait for {p.selector} ({p.state})")
     try:
-        await page.locator(p.selector).first.wait_for(state=p.state, timeout=_ms(p.timeout))
+        locator = page.locator(p.selector).first
+        if p.state == "filled":
+            # a form field (or any element) that has a non-empty value or text; polls in the page
+            await locator.wait_for(state="attached", timeout=_ms(p.timeout))
+            await page.wait_for_function(
+                "el => { const v = (el.value ?? el.textContent ?? '').trim(); return v.length > 0; }",
+                arg=await locator.element_handle(),
+                timeout=_ms(p.timeout),
+            )
+        else:
+            await locator.wait_for(state=p.state, timeout=_ms(p.timeout))
     except Exception as e:  # noqa: BLE001
         raise _friendly(e, p.selector) from None
-    return NodeResult({"found": p.state in ("visible", "attached")})
+    return NodeResult({"found": p.state in ("visible", "attached", "filled")})
 
 
 class ExtractParams(_Text):
