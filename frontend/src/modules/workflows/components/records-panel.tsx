@@ -5,6 +5,7 @@ import { useCan } from '@/core/auth'
 import { describeError } from '@/core/i18n/errors'
 import { saveFile } from '@/core/platform'
 import { Button } from '@/shared/components/ui/button'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/shared/components/ui/dropdown-menu'
 import { Skeleton } from '@/shared/components/ui/skeleton'
 import { EmptyState } from '@/shared/components'
 import { dateTime } from '@/shared/lib/format'
@@ -12,6 +13,7 @@ import { workflowsApi } from '../api'
 import { useClearRecords, useRecords } from '../hooks'
 
 const show = (v: unknown) => (v === null || v === undefined ? '' : typeof v === 'object' ? JSON.stringify(v) : String(v))
+const slug = (s: string) => s.replace(/[^\w-]+/g, '_') || 'workflow'
 
 /** Rows that "Lưu dữ liệu" steps stored for this workflow, newest first. */
 export function RecordsPanel({ workflowId, name, active }: { workflowId: string; name: string; active: boolean }) {
@@ -20,18 +22,21 @@ export function RecordsPanel({ workflowId, name, active }: { workflowId: string;
   const { data, isPending } = useRecords(workflowId, active)
   const clear = useClearRecords()
 
-  const exportCsv = async () => {
+  const download = async (make: Promise<Blob>, ext: string) => {
     try {
-      const blob = await workflowsApi.exportRecords(workflowId)
-      await saveFile(blob, `${name.replace(/[^\w-]+/g, '_') || 'workflow'}-data.csv`)
+      await saveFile(await make, `${slug(name)}-data.${ext}`)
     } catch (e) {
       toast.error(t('common.error'), { description: describeError(e) })
     }
   }
+  const exportCsv = () => download(workflowsApi.exportRecords(workflowId), 'csv')
+  const exportTxt = (cols: string[]) => download(workflowsApi.exportRecordsTxt(workflowId, cols), 'txt')
 
   if (isPending) return <Skeleton className="h-40 rounded-xl" />
   if (!data || data.total === 0)
     return <EmptyState icon={Database} title={t('workflows.records.empty')} hint={t('workflows.records.emptyHint')} />
+
+  const hasCreds = data.columns.includes('email') && data.columns.includes('password')
 
   return (
     <div className="space-y-2">
@@ -40,6 +45,23 @@ export function RecordsPanel({ workflowId, name, active }: { workflowId: string;
         <Button size="sm" variant="outline" className="ml-auto h-7 text-xs" onClick={() => void exportCsv()}>
           <Download /> CSV
         </Button>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button size="sm" variant="outline" className="h-7 text-xs">
+              <Download /> TXT
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            {hasCreds && (
+              <DropdownMenuItem className="font-mono text-xs" onSelect={() => void exportTxt(['email', 'password'])}>
+                email|password
+              </DropdownMenuItem>
+            )}
+            <DropdownMenuItem className="font-mono text-xs" onSelect={() => void exportTxt(data.columns)}>
+              {data.columns.join('|')}
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
         {can('workflows.write') && (
           <Button
             size="icon-sm"

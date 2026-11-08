@@ -31,6 +31,12 @@ export const workflowsApi = {
     if (!res.ok) throw new ApiError(res.status, res.statusText)
     return res.blob()
   },
+  exportRecordsTxt: async (id: string, cols: string[]) => {
+    const q = cols.length ? `?cols=${enc(cols.join(','))}` : ''
+    const res = await apiFetch(`/workflows/${enc(id)}/records.txt${q}`, { timeoutMs: 120_000 })
+    if (!res.ok) throw new ApiError(res.status, res.statusText)
+    return res.blob()
+  },
   clearRecords: (id: string) => api<{ deleted: number }>(`/workflows/${enc(id)}/records`, { method: 'DELETE' }),
   /** for choosing an account profile; fails quietly without accounts.read */
   accounts: () => api<{ id: string; email: string; platform: string }[]>('/accounts'),
