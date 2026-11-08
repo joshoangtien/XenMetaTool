@@ -1,11 +1,11 @@
 {
-  "name": "Cloud Mail - đăng ký lặp lại",
-  "description": "Đăng ký Cloud Mail. Mở cửa sổ Chrome để BẠN TỰ TICK captcha 'I'm human'. Sau cú bấm lần 1, workflow chờ tới khi captcha được giải xong (ô token có giá trị, tối đa 120s), rồi bấm gửi và chờ kết quả server (tối đa 60s) mới đóng. SỬA: URL, PASSWORD (trùng Password+Confirm), INVITE. Vì cần người tự giải captcha từng lần nên để repeat=1 (chạy một lần), không chạy tự động hàng loạt.",
+  "name": "Cloud Mail - đăng ký (tự tick captcha)",
+  "description": "Máy điền sẵn form, rồi BẠN tự tick captcha và bấm Sign up trong cửa sổ Chrome. Máy chỉ chờ kết quả (tối đa 180s) rồi lưu/báo và đóng. Không tự vượt captcha. SỬA: URL, PASSWORD (trùng Password+Confirm), INVITE. Chạy 1 lần.",
   "nodes": [
     {
       "id": "manual_1",
       "type": "trigger.manual",
-      "name": "Bắt đầu (lặp đến khi Dừng)",
+      "name": "Bắt đầu",
       "params": {
         "repeat": 1,
         "interval": 0,
@@ -59,7 +59,7 @@
       "type": "browser.goto",
       "name": "Mở URL",
       "params": {
-        "url": "https://flame.edu.kg/",
+        "url": "https://mail.flame.edu.kg/login",
         "wait_until": "load",
         "timeout": 60
       },
@@ -134,14 +134,13 @@
       "onError": "stop"
     },
     {
-      "id": "click_1",
-      "type": "browser.click",
-      "name": "Bấm Sign up lần 1",
+      "id": "notify_do",
+      "type": "notify",
+      "name": "➡ Tới lượt bạn: tick captcha + bấm Sign up",
       "params": {
-        "selector": "button.el-button--primary.btn:visible",
-        "button": "left",
-        "double": false,
-        "timeout": 30
+        "title": "Hãy tick captcha và bấm Sign up",
+        "message": "Máy đang chờ kết quả (tối đa 180s)",
+        "level": "info"
       },
       "position": {
         "x": 1820,
@@ -150,45 +149,16 @@
       "onError": "stop"
     },
     {
-      "id": "delay_1",
-      "type": "flow.delay",
-      "name": "Đệm 1s",
-      "params": {
-        "seconds": 1
-      },
-      "position": {
-        "x": 2340,
-        "y": 0
-      },
-      "onError": "stop"
-    },
-    {
-      "id": "click_2",
-      "type": "browser.click",
-      "name": "Bấm Sign up lần 2",
-      "params": {
-        "selector": "button.el-button--primary.btn:visible",
-        "button": "left",
-        "double": false,
-        "timeout": 30
-      },
-      "position": {
-        "x": 2600,
-        "y": 0
-      },
-      "onError": "stop"
-    },
-    {
       "id": "check_1",
       "type": "browser.check",
-      "name": "Thành công hay thất bại?",
+      "name": "Chờ kết quả (bạn tự submit)",
       "params": {
         "success": ".el-message--success",
         "failure": ".el-message--error, .el-form-item__error",
-        "timeout": 60
+        "timeout": 180
       },
       "position": {
-        "x": 2860,
+        "x": 2080,
         "y": 0
       },
       "onError": "branch"
@@ -214,7 +184,7 @@
         ]
       },
       "position": {
-        "x": 3120,
+        "x": 2360,
         "y": -110
       },
       "onError": "stop"
@@ -228,40 +198,25 @@
         "selector": ""
       },
       "position": {
-        "x": 3380,
+        "x": 2620,
         "y": -110
       },
       "onError": "stop"
     },
     {
-      "id": "notify_1",
+      "id": "notify_fail",
       "type": "notify",
       "name": "Báo khi thất bại",
       "params": {
-        "title": "Lần {{ iteration }} thất bại",
+        "title": "Thất bại",
         "message": "{{ nodes.check_1.text }}{{ nodes.check_1.error }}",
         "level": "error"
       },
       "position": {
-        "x": 3120,
+        "x": 2360,
         "y": 110
       },
       "onError": "stop"
-    },
-    {
-      "id": "wait_token",
-      "type": "browser.wait",
-      "name": "Chờ bạn tick captcha (tối đa 120s)",
-      "params": {
-        "selector": "input[name=\"cf-turnstile-response\"]:not([value=\"\"])",
-        "state": "attached",
-        "timeout": 120
-      },
-      "position": {
-        "x": 2210,
-        "y": 0
-      },
-      "onError": "continue"
     }
   ],
   "edges": [
@@ -302,20 +257,14 @@
       "sourceHandle": "main"
     },
     {
-      "id": "e_fill_1_main_click_1",
+      "id": "e_fill_1_main_notify_do",
       "source": "fill_1",
-      "target": "click_1",
+      "target": "notify_do",
       "sourceHandle": "main"
     },
     {
-      "id": "e_delay_1_main_click_2",
-      "source": "delay_1",
-      "target": "click_2",
-      "sourceHandle": "main"
-    },
-    {
-      "id": "e_click_2_main_check_1",
-      "source": "click_2",
+      "id": "e_notify_do_main_check_1",
+      "source": "notify_do",
       "target": "check_1",
       "sourceHandle": "main"
     },
@@ -332,28 +281,16 @@
       "sourceHandle": "main"
     },
     {
-      "id": "e_check_1_failure_notify_1",
+      "id": "e_check_1_failure_notify_fail",
       "source": "check_1",
-      "target": "notify_1",
+      "target": "notify_fail",
       "sourceHandle": "failure"
     },
     {
-      "id": "e_check_1_error_notify_1",
+      "id": "e_check_1_error_notify_fail",
       "source": "check_1",
-      "target": "notify_1",
+      "target": "notify_fail",
       "sourceHandle": "error"
-    },
-    {
-      "id": "e_click_1_main_wait_token",
-      "source": "click_1",
-      "target": "wait_token",
-      "sourceHandle": "main"
-    },
-    {
-      "id": "e_wait_token_main_delay_1",
-      "source": "wait_token",
-      "target": "delay_1",
-      "sourceHandle": "main"
     }
   ]
 }
