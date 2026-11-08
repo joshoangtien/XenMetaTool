@@ -1,6 +1,6 @@
 {
   "name": "Cloud Mail - đăng ký lặp lại",
-  "description": "Đăng ký Cloud Mail lặp lại. Email = chuỗi ngẫu nhiên (đổi mỗi lần), còn lại cố định. Trang có 2 form (đăng nhập ẩn + đăng ký hiện) nên dùng :visible để chọn đúng ô đang hiện. SỬA trong file: URL, PASSWORD (phải trùng cả ô Password lẫn Confirm password), INVITE. Nếu trang mặc định đã mở sẵn form Đăng ký thì xoá bước 'Bấm sang tab (switch)'.",
+  "description": "Đăng ký Cloud Mail lặp lại. Email ngẫu nhiên, còn lại cố định. Dùng :visible để chọn đúng form đăng ký. Bỏ bước chờ iframe Turnstile (trang này không hiện iframe) — chỉ chờ 3 giây rồi bấm Sign up lần 2. SỬA: URL, PASSWORD (trùng cả Password lẫn Confirm password), INVITE.",
   "nodes": [
     {
       "id": "manual_1",
@@ -150,26 +150,11 @@
       "onError": "stop"
     },
     {
-      "id": "wait_captcha",
-      "type": "browser.wait",
-      "name": "Chờ captcha (Turnstile) load",
-      "params": {
-        "selector": "iframe[src*=\"challenges.cloudflare.com\"]",
-        "state": "visible",
-        "timeout": 30
-      },
-      "position": {
-        "x": 2080,
-        "y": 0
-      },
-      "onError": "continue"
-    },
-    {
       "id": "delay_1",
       "type": "flow.delay",
-      "name": "Chờ thêm cho captcha xong",
+      "name": "Chờ captcha/loading xong",
       "params": {
-        "seconds": 4
+        "seconds": 3
       },
       "position": {
         "x": 2340,
@@ -308,18 +293,6 @@
       "sourceHandle": "main"
     },
     {
-      "id": "e_click_1_main_wait_captcha",
-      "source": "click_1",
-      "target": "wait_captcha",
-      "sourceHandle": "main"
-    },
-    {
-      "id": "e_wait_captcha_main_delay_1",
-      "source": "wait_captcha",
-      "target": "delay_1",
-      "sourceHandle": "main"
-    },
-    {
       "id": "e_delay_1_main_click_2",
       "source": "delay_1",
       "target": "click_2",
@@ -354,6 +327,12 @@
       "source": "check_1",
       "target": "notify_1",
       "sourceHandle": "error"
+    },
+    {
+      "id": "e_click_1_main_delay_1",
+      "source": "click_1",
+      "target": "delay_1",
+      "sourceHandle": "main"
     }
   ]
 }
