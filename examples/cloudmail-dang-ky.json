@@ -1,6 +1,6 @@
 {
-  "name": "Cloud Mail - đăng ký (tự tick captcha)",
-  "description": "Máy điền sẵn form, rồi BẠN tự tick captcha và bấm Sign up trong cửa sổ Chrome. Máy chỉ chờ kết quả (tối đa 180s) rồi lưu/báo và đóng. Không tự vượt captcha. SỬA: URL, PASSWORD (trùng Password+Confirm), INVITE. Chạy 1 lần.",
+  "name": "Cloud Mail - đăng ký (bạn tick captcha, máy bấm nút)",
+  "description": "Máy điền form và bấm Sign up; BẠN chỉ tick captcha 'I'm human' trong cửa sổ Chrome. Sau cú bấm lần 1, máy chờ 25 giây cho bạn tick rồi tự bấm lần 2 và đọc kết quả. Nếu bạn cần nhiều thời gian hơn, tăng số giây ở bước 'Chờ bạn tick captcha'. SỬA: URL, PASSWORD (trùng Password+Confirm), INVITE. Chạy 1 lần.",
   "nodes": [
     {
       "id": "manual_1",
@@ -134,13 +134,14 @@
       "onError": "stop"
     },
     {
-      "id": "notify_do",
-      "type": "notify",
-      "name": "➡ Tới lượt bạn: tick captcha + bấm Sign up",
+      "id": "click_1",
+      "type": "browser.click",
+      "name": "Bấm Sign up lần 1",
       "params": {
-        "title": "Hãy tick captcha và bấm Sign up",
-        "message": "Máy đang chờ kết quả (tối đa 180s)",
-        "level": "info"
+        "selector": "button.el-button--primary.btn:visible",
+        "button": "left",
+        "double": false,
+        "timeout": 30
       },
       "position": {
         "x": 1820,
@@ -149,16 +150,60 @@
       "onError": "stop"
     },
     {
-      "id": "check_1",
-      "type": "browser.check",
-      "name": "Chờ kết quả (bạn tự submit)",
+      "id": "notify_do",
+      "type": "notify",
+      "name": "➡ Tick captcha giúp (còn 25s)",
       "params": {
-        "success": ".el-message--success",
-        "failure": ".el-message--error, .el-form-item__error",
-        "timeout": 180
+        "title": "Tick captcha 'I\\'m human' ngay",
+        "message": "Máy sẽ tự bấm Sign up sau 25 giây",
+        "level": "warning"
       },
       "position": {
         "x": 2080,
+        "y": 0
+      },
+      "onError": "stop"
+    },
+    {
+      "id": "delay_human",
+      "type": "flow.delay",
+      "name": "Chờ bạn tick captcha",
+      "params": {
+        "seconds": 25
+      },
+      "position": {
+        "x": 2340,
+        "y": 0
+      },
+      "onError": "stop"
+    },
+    {
+      "id": "click_2",
+      "type": "browser.click",
+      "name": "Bấm Sign up lần 2",
+      "params": {
+        "selector": "button.el-button--primary.btn:visible",
+        "button": "left",
+        "double": false,
+        "timeout": 30
+      },
+      "position": {
+        "x": 2600,
+        "y": 0
+      },
+      "onError": "stop"
+    },
+    {
+      "id": "check_1",
+      "type": "browser.check",
+      "name": "Thành công hay thất bại?",
+      "params": {
+        "success": ".el-message--success",
+        "failure": ".el-message--error, .el-form-item__error",
+        "timeout": 45
+      },
+      "position": {
+        "x": 2860,
         "y": 0
       },
       "onError": "branch"
@@ -184,7 +229,7 @@
         ]
       },
       "position": {
-        "x": 2360,
+        "x": 3120,
         "y": -110
       },
       "onError": "stop"
@@ -198,7 +243,7 @@
         "selector": ""
       },
       "position": {
-        "x": 2620,
+        "x": 3380,
         "y": -110
       },
       "onError": "stop"
@@ -213,7 +258,7 @@
         "level": "error"
       },
       "position": {
-        "x": 2360,
+        "x": 3120,
         "y": 110
       },
       "onError": "stop"
@@ -257,14 +302,32 @@
       "sourceHandle": "main"
     },
     {
-      "id": "e_fill_1_main_notify_do",
+      "id": "e_fill_1_main_click_1",
       "source": "fill_1",
+      "target": "click_1",
+      "sourceHandle": "main"
+    },
+    {
+      "id": "e_click_1_main_notify_do",
+      "source": "click_1",
       "target": "notify_do",
       "sourceHandle": "main"
     },
     {
-      "id": "e_notify_do_main_check_1",
+      "id": "e_notify_do_main_delay_human",
       "source": "notify_do",
+      "target": "delay_human",
+      "sourceHandle": "main"
+    },
+    {
+      "id": "e_delay_human_main_click_2",
+      "source": "delay_human",
+      "target": "click_2",
+      "sourceHandle": "main"
+    },
+    {
+      "id": "e_click_2_main_check_1",
+      "source": "click_2",
       "target": "check_1",
       "sourceHandle": "main"
     },
