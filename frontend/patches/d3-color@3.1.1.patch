@@ -1,0 +1,25 @@
+diff --git a/dist/d3-color.mjs b/dist/d3-color.mjs
+index d522a086e2ac2c23eb097b166f43f37f4db99eee..ccb10d4f260e250aa34b6a6ca3c9473c64f160d7 100644
+--- a/dist/d3-color.mjs
++++ b/dist/d3-color.mjs
+@@ -1,12 +1,18 @@
+ // https://d3js.org/d3-color/ v3.1.1 Copyright 2010-2026 Mike Bostock
++// Assigning `constructor` or `toString` fails when Object.prototype is frozen (Tauri's freezePrototype): the
++// inherited property is read-only. Defining the property has the same effect and works either way.
++function own(object, key, value) {
++  Object.defineProperty(object, key, { value: value, writable: true, enumerable: true, configurable: true });
++}
++
+ function define(constructor, factory, prototype) {
+   constructor.prototype = factory.prototype = prototype;
+-  prototype.constructor = constructor;
++  own(prototype, "constructor", constructor);
+ }
+ 
+ function extend(parent, definition) {
+   var prototype = Object.create(parent.prototype);
+-  for (var key in definition) prototype[key] = definition[key];
++  for (var key in definition) own(prototype, key, definition[key]);
+   return prototype;
+ }
+ 
