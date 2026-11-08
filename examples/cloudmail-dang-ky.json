@@ -1,6 +1,6 @@
 {
-  "name": "Cloud Mail - đăng ký lặp lại",
-  "description": "Bấm Sign up lần 1 → Turnstile tự verify → CHỜ token có giá trị (state 'filled') → bấm lần 2 để đăng ký. Không bấm sớm nên không dính 'Please verify that you are human'. SỬA: URL, PASSWORD (trùng Password+Confirm), INVITE. Tăng timeout bước chờ token nếu mạng chậm.",
+  "name": "Cloud Mail - đăng ký (rẽ nhánh captcha)",
+  "description": "Điền form → bấm Register lần 1. Nếu hiện captcha (register-turnstile / iframe cf-chl-widget) → bấm Register lần 2. Thành công khi có toast 'Sign up successful' hoặc nút đổi thành 'Sign in'. SỬA: URL, PASSWORD (trùng Password+Confirm), INVITE.",
   "nodes": [
     {
       "id": "manual_1",
@@ -31,7 +31,7 @@
         ]
       },
       "position": {
-        "x": 260,
+        "x": 240,
         "y": 0
       },
       "onError": "stop"
@@ -49,7 +49,7 @@
         "height": 860
       },
       "position": {
-        "x": 520,
+        "x": 480,
         "y": 0
       },
       "onError": "stop"
@@ -64,7 +64,7 @@
         "timeout": 60
       },
       "position": {
-        "x": 780,
+        "x": 720,
         "y": 0
       },
       "onError": "stop"
@@ -80,7 +80,7 @@
         "timeout": 30
       },
       "position": {
-        "x": 1040,
+        "x": 960,
         "y": 0
       },
       "onError": "stop"
@@ -95,7 +95,7 @@
         "timeout": 30
       },
       "position": {
-        "x": 1300,
+        "x": 1200,
         "y": 0
       },
       "onError": "stop"
@@ -128,7 +128,7 @@
         "timeout": 30
       },
       "position": {
-        "x": 1560,
+        "x": 1440,
         "y": 0
       },
       "onError": "stop"
@@ -136,7 +136,7 @@
     {
       "id": "click_1",
       "type": "browser.click",
-      "name": "Bấm Sign up lần 1 (kích hoạt verify)",
+      "name": "Bấm Register lần 1",
       "params": {
         "selector": "button.el-button--primary.btn:visible",
         "button": "left",
@@ -144,30 +144,30 @@
         "timeout": 30
       },
       "position": {
-        "x": 1820,
+        "x": 1680,
         "y": 0
       },
       "onError": "stop"
     },
     {
-      "id": "wait_token",
-      "type": "browser.wait",
-      "name": "Chờ captcha verify xong (token)",
+      "id": "has_captcha",
+      "type": "browser.check",
+      "name": "Có captcha không?",
       "params": {
-        "selector": "input[name=\"cf-turnstile-response\"]",
-        "state": "filled",
-        "timeout": 60
+        "success": ".register-turnstile:visible, iframe[id^=\"cf-chl-widget-\"]",
+        "failure": ".el-message--success, button.el-button--primary.btn:has-text(\"Sign in\"):visible",
+        "timeout": 20
       },
       "position": {
-        "x": 2080,
+        "x": 1920,
         "y": 0
       },
-      "onError": "stop"
+      "onError": "branch"
     },
     {
       "id": "click_2",
       "type": "browser.click",
-      "name": "Bấm Sign up lần 2 (đăng ký)",
+      "name": "Có captcha → bấm Register lần 2",
       "params": {
         "selector": "button.el-button--primary.btn:visible",
         "button": "left",
@@ -175,23 +175,23 @@
         "timeout": 30
       },
       "position": {
-        "x": 2340,
-        "y": 0
+        "x": 2160,
+        "y": -140
       },
       "onError": "stop"
     },
     {
-      "id": "check_1",
+      "id": "verify",
       "type": "browser.check",
-      "name": "Thành công hay thất bại?",
+      "name": "Kiểm tra kết quả",
       "params": {
-        "success": ".el-message--success",
+        "success": ".el-message--success, button.el-button--primary.btn:has-text(\"Sign in\"):visible",
         "failure": ".el-message--error, .el-form-item__error",
         "timeout": 45
       },
       "position": {
-        "x": 2600,
-        "y": 0
+        "x": 2420,
+        "y": -140
       },
       "onError": "branch"
     },
@@ -208,16 +208,12 @@
           {
             "key": "password",
             "value": "MatKhau@123"
-          },
-          {
-            "key": "message",
-            "value": "{{ nodes.check_1.text }}"
           }
         ]
       },
       "position": {
-        "x": 2860,
-        "y": -110
+        "x": 2680,
+        "y": -40
       },
       "onError": "stop"
     },
@@ -230,8 +226,8 @@
         "selector": ""
       },
       "position": {
-        "x": 3120,
-        "y": -110
+        "x": 2920,
+        "y": -40
       },
       "onError": "stop"
     },
@@ -241,12 +237,12 @@
       "name": "Báo khi thất bại",
       "params": {
         "title": "Thất bại",
-        "message": "{{ nodes.check_1.text }}{{ nodes.check_1.error }}",
+        "message": "{{ nodes.verify.text }}{{ nodes.verify.error }}{{ nodes.has_captcha.error }}",
         "level": "error"
       },
       "position": {
-        "x": 2860,
-        "y": 110
+        "x": 2680,
+        "y": 160
       },
       "onError": "stop"
     }
@@ -295,26 +291,38 @@
       "sourceHandle": "main"
     },
     {
-      "id": "e_click_1_main_wait_token",
+      "id": "e_click_1_main_has_captcha",
       "source": "click_1",
-      "target": "wait_token",
+      "target": "has_captcha",
       "sourceHandle": "main"
     },
     {
-      "id": "e_wait_token_main_click_2",
-      "source": "wait_token",
+      "id": "e_has_captcha_success_click_2",
+      "source": "has_captcha",
       "target": "click_2",
-      "sourceHandle": "main"
+      "sourceHandle": "success"
     },
     {
-      "id": "e_click_2_main_check_1",
+      "id": "e_click_2_main_verify",
       "source": "click_2",
-      "target": "check_1",
+      "target": "verify",
       "sourceHandle": "main"
     },
     {
-      "id": "e_check_1_success_save_1",
-      "source": "check_1",
+      "id": "e_has_captcha_failure_save_1",
+      "source": "has_captcha",
+      "target": "save_1",
+      "sourceHandle": "failure"
+    },
+    {
+      "id": "e_has_captcha_error_click_2",
+      "source": "has_captcha",
+      "target": "click_2",
+      "sourceHandle": "error"
+    },
+    {
+      "id": "e_verify_success_save_1",
+      "source": "verify",
       "target": "save_1",
       "sourceHandle": "success"
     },
@@ -325,14 +333,14 @@
       "sourceHandle": "main"
     },
     {
-      "id": "e_check_1_failure_notify_fail",
-      "source": "check_1",
+      "id": "e_verify_failure_notify_fail",
+      "source": "verify",
       "target": "notify_fail",
       "sourceHandle": "failure"
     },
     {
-      "id": "e_check_1_error_notify_fail",
-      "source": "check_1",
+      "id": "e_verify_error_notify_fail",
+      "source": "verify",
       "target": "notify_fail",
       "sourceHandle": "error"
     }
