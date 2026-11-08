@@ -2,6 +2,8 @@ import csv
 import io
 import json
 import re
+import unicodedata
+from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import FileResponse, Response
@@ -194,22 +196,62 @@ def list_records(
     }
 
 
+def _disposition(filename: str) -> dict[str, str]:
+    """Content-Disposition safe for an HTTP header: ASCII fallback + RFC 5987 UTF-8 name.
+
+    An HTTP header is latin-1, so a Vietnamese workflow name in `filename="..."` crashes the response.
+    """
+    ascii_name = unicodedata.normalize("NFKD", filename).encode("ascii", "ignore").decode() or "export"
+    return {"Content-Disposition": f"attachment; filename=\"{ascii_name}\"; filename*=UTF-8''{quote(filename)}"}
+
+
+def _records(s: Session, workflow_id: str) -> list[WorkflowRecord]:
+    q = select(WorkflowRecord).where(WorkflowRecord.workflow_id == workflow_id).order_by(col(WorkflowRecord.id))
+    return list(s.exec(q.limit(100_000)).all())
+
+
+def _base_name(wf: Workflow) -> str:
+    return re.sub(r"[^\w-]+", "_", wf.name, flags=re.UNICODE).strip("_") or "workflow"
+
+
 @router.get("/{workflow_id}/records.csv", dependencies=READ)
 def export_records(workflow_id: str, s: Session = Depends(get_session)) -> Response:
     wf = _get(s, workflow_id)
-    q = select(WorkflowRecord).where(WorkflowRecord.workflow_id == workflow_id).order_by(col(WorkflowRecord.id))
-    rows = list(s.exec(q.limit(100_000)).all())
+    rows = _records(s, workflow_id)
     columns = _columns(rows)
     out = io.StringIO(newline="")
     writer = csv.writer(out)
     writer.writerow(["#", "saved_at", "run_id", *columns])
     for r in rows:
         writer.writerow([r.id, r.created_at.isoformat(), r.run_id or "", *(_cell(r.data.get(c, "")) for c in columns)])
-    name = re.sub(r"[^\w-]+", "_", wf.name).strip("_") or "workflow"
     return Response(
         out.getvalue().encode("utf-8-sig"),  # the BOM makes Excel read it as UTF-8
         media_type="text/csv; charset=utf-8",
-        headers={"Content-Disposition": f'attachment; filename="{name}-data.csv"'},
+        headers=_disposition(f"{_base_name(wf)}-data.csv"),
+    )
+
+
+@router.get("/{workflow_id}/records.txt", dependencies=READ)
+def export_records_txt(
+    workflow_id: str,
+    cols: str = Query("", description="columns to join, comma-separated; default = all, in the order saved"),
+    sep: str = Query("|", min_length=1, max_length=4),
+    s: Session = Depends(get_session),
+) -> Response:
+    """One line per row, chosen columns joined by `sep` (default `email|password`-style)."""
+    wf = _get(s, workflow_id)
+    rows = _records(s, workflow_id)
+    columns = [c.strip() for c in cols.split(",") if c.strip()] or _columns(rows)
+
+    def cell(value: object) -> str:
+        text = "" if value is None else str(value)
+        return text.replace(sep, " ").replace("\n", " ").replace("\r", " ")  # keep one value per column
+
+    lines = [sep.join(cell(r.data.get(c, "")) for c in columns) for r in rows]
+    return Response(
+        ("\n".join(lines) + ("\n" if lines else "")).encode("utf-8"),
+        media_type="text/plain; charset=utf-8",
+        headers=_disposition(f"{_base_name(wf)}-data.txt"),
     )
 
 

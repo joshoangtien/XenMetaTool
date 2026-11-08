@@ -532,6 +532,39 @@ def fill_keys():
     return [{"key": k, "value": f"{{{{ nodes.data.{k} }}}}"} for k in ("email", "name", "phone", "age")]
 
 
+def test_export_handles_unicode_name_and_txt(client):
+    body = {
+        "name": "Đăng ký Cloud Mail — lặp",  # a Vietnamese name used in the download filename
+        "nodes": [
+            node("t", "trigger.manual"),
+            node(
+                "s",
+                "data.save",
+                fields=[
+                    {"key": "email", "value": "a@x.io"},
+                    {"key": "password", "value": "p1"},
+                    {"key": "note", "value": "ok"},
+                ],
+            ),
+        ],
+        "edges": [edge("t", "s")],
+    }
+    wf = client.post("/api/workflows", json=body).json()
+    finished(client, client.post(f"/api/workflows/{wf['id']}/run").json()["id"])
+
+    # CSV: no longer 500s on the non-latin-1 filename, and the header carries a UTF-8 name
+    r = client.get(f"/api/workflows/{wf['id']}/records.csv")
+    assert r.status_code == 200
+    assert "filename*=UTF-8''" in r.headers["content-disposition"]
+
+    # TXT: chosen columns joined by | (email|password), one row per line
+    r = client.get(f"/api/workflows/{wf['id']}/records.txt", params={"cols": "email,password"})
+    assert r.status_code == 200
+    assert r.text.strip() == "a@x.io|p1"
+    # default = all saved columns
+    assert client.get(f"/api/workflows/{wf['id']}/records.txt").text.strip() == "a@x.io|p1|ok"
+
+
 def test_random_values_and_csv_formula_guard(client):
     from app.modules.workflows.nodes import random_value
 
