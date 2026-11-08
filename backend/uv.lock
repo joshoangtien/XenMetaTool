@@ -237,6 +237,20 @@ wheels = [
 ]
 
 [[package]]
+name = "cloakbrowser"
+version = "0.7.1"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "cryptography" },
+    { name = "httpx" },
+    { name = "playwright" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/ea/2f/8dba47e92282888b853d16148551cdb1ec04ea1a8bb7792fb189634151c8/cloakbrowser-0.7.1.tar.gz", hash = "sha256:4c486564df86065e7619b3316cca68a31930ec511e6290e0eb48ee4dc8c5301b", size = 5848681, upload-time = "2026-11-07T22:56:23.811Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/01/7f/8a4abb92af568ac41abeb97f76a0786c33bbbf6b880e0c8bf2bd9c14dcbe/cloakbrowser-0.7.1-py3-none-any.whl", hash = "sha256:b4eca1a15a49e294ad9090236bf335fdba123c89f7831e5e469a5e1625afa679", size = 138881, upload-time = "2026-11-07T22:56:21.998Z" },
+]
+
+[[package]]
 name = "colorama"
 version = "0.4.6"
 source = { registry = "https://pypi.org/simple" }
@@ -1043,7 +1057,7 @@ resolution-markers = [
     "python_full_version < '3.12'",
 ]
 dependencies = [
-    { name = "typing-extensions" },
+    { name = "typing-extensions", marker = "python_full_version < '3.12'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/8b/04/e7c1fe4dc78a6fdbfd6c337b1c3732ff543b8a397683ab38378447baa331/pyee-13.0.1.tar.gz", hash = "sha256:0b931f7c14535667ed4c7e0d531716368715e860b988770fc7eb8578d1f67fc8", size = 31655, upload-time = "2026-02-14T21:12:28.044Z" }
 wheels = [
@@ -1059,7 +1073,7 @@ resolution-markers = [
     "python_full_version >= '3.12' and python_full_version < '3.14'",
 ]
 dependencies = [
-    { name = "typing-extensions" },
+    { name = "typing-extensions", marker = "python_full_version >= '3.12'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/1d/f1/fdedc2c75c3e31a330659c85e5793bb18b3397981fbf0844c6dee5b18926/pyee-14.0.0.tar.gz", hash = "sha256:76dd0f4314ecd27f02dc73589dea7fd3853f9b6176d8ef9b122860657e3602de", size = 98760, upload-time = "2026-08-13T04:26:11.021Z" }
 wheels = [
@@ -1628,10 +1642,10 @@ source = { virtual = "." }
 dependencies = [
     { name = "alembic" },
     { name = "argon2-cffi" },
+    { name = "cloakbrowser" },
     { name = "cryptography" },
     { name = "fastapi" },
     { name = "httpx" },
-    { name = "playwright" },
     { name = "pydantic", extra = ["email"] },
     { name = "pydantic-settings" },
     { name = "sqlmodel" },
@@ -1655,10 +1669,10 @@ dev = [
 requires-dist = [
     { name = "alembic", specifier = ">=1.20.1" },
     { name = "argon2-cffi", specifier = ">=25.1.0" },
+    { name = "cloakbrowser", specifier = ">=0.7" },
     { name = "cryptography", specifier = ">=50.0.2" },
     { name = "fastapi", specifier = ">=0.115" },
     { name = "httpx", specifier = ">=0.28.1" },
-    { name = "playwright", specifier = ">=1.64" },
     { name = "psycopg", extras = ["binary"], marker = "extra == 'server'", specifier = ">=3.3.6" },
     { name = "pydantic", extras = ["email"], specifier = ">=2.14.2" },
     { name = "pydantic-settings", specifier = ">=2.16.2" },

@@ -179,6 +179,19 @@ export default function SettingsPage() {
                       </SelectContent>
                     </Select>
                   </Row>
+                  <Separator />
+                  <Row id="cloakbrowser_key" label={t('settings.cloakbrowserKey')} hint={t('settings.cloakbrowserKeyHint')}>
+                    <Input
+                      id="cloakbrowser_key"
+                      type="password"
+                      autoComplete="off"
+                      className="rounded-xl font-mono text-xs"
+                      placeholder="cb_…"
+                      disabled={!canWrite}
+                      value={settings?.['workflows.cloakbrowser_key'] ?? ''}
+                      onChange={(e) => set('workflows.cloakbrowser_key', e.target.value)}
+                    />
+                  </Row>
                 </>
               )}
             </CardContent>

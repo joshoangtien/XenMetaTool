@@ -12,7 +12,7 @@ dependencies = [
     "pydantic[email]>=2.14.2",
     "argon2-cffi>=25.1.0",
     "httpx>=0.28.1",
-    "playwright>=1.64",
+    "cloakbrowser>=0.7",
 ]
 
 [project.optional-dependencies]

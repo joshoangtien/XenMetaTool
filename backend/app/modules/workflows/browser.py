@@ -1,14 +1,14 @@
 """Browser steps, in the spirit of Automa: open a browser, go to pages, click, type, read, screenshot.
 
 One browser per run, shared by every browser step (and every loop pass and repeat) of that run, closed when the
-run ends however it ends. It is an ordinary Chrome driven by Playwright: same machine, same network, nothing
-disguised. Shown or hidden (`headless`) is chosen on the Open step; a backend with no screen always runs hidden.
+run ends however it ends. Driven by CloakBrowser (stealth Chromium + Playwright API): same machine, same network.
+Shown or hidden (`headless`) is chosen on the Open step; a backend with no screen always runs hidden.
 
-The browser is the installed Chrome / Edge when one is found (or the `workflows.browser_path` setting), else
-Playwright's own Chromium (`playwright install chromium`).
+The binary is CloakBrowser's patched Chromium by default. Set `workflows.browser_path` (or `XENMETA_BROWSER_PATH`)
+only to force a different executable (tests / custom builds) — that skips the stealth binary.
 
 A profile keeps cookies and sign-ins between runs: one folder per workflow, or the account's own folder, the same
-one the desktop app opens with "Open in Chrome". Chrome can't open a folder twice, so close that window first.
+one the desktop app opens with "Open in Chrome". Chromium can't open a folder twice, so close that window first.
 """
 
 import asyncio
@@ -46,26 +46,44 @@ def _setting(key: str) -> str:
 
 
 def browser_executable() -> str | None:
-    """A Chrome-family browser already on this machine, so nothing needs downloading."""
-    configured = _setting("workflows.browser_path") or os.environ.get("XENMETA_BROWSER_PATH", "")
-    if configured:
-        return configured
-    candidates: list[Path] = []
-    if sys.platform == "win32":
-        for var in ("ProgramFiles", "ProgramFiles(x86)", "LocalAppData"):
-            base = os.environ.get(var)
-            if base:
-                candidates.append(Path(base) / "Google/Chrome/Application/chrome.exe")
-                candidates.append(Path(base) / "Microsoft/Edge/Application/msedge.exe")
-    elif sys.platform == "darwin":
-        candidates += [
-            Path("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"),
-            Path("/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge"),
-        ]
-    else:
-        for name in ("google-chrome", "google-chrome-stable", "chromium", "chromium-browser", "microsoft-edge"):
-            candidates.append(Path("/usr/bin") / name)
-    return next((str(p) for p in candidates if p.exists()), None)
+    """Optional override; empty means CloakBrowser picks its own stealth Chromium."""
+    return _setting("workflows.browser_path") or os.environ.get("XENMETA_BROWSER_PATH", "") or None
+
+
+def _cloak_key_from_dotenv() -> str:
+    """CLOAKBROWSER_* is outside XENMETA_ prefix, so Settings ignores it — read .env ourselves."""
+    try:
+        from dotenv import dotenv_values
+
+        from app.core.config import BACKEND_DIR
+
+        return (dotenv_values(BACKEND_DIR / ".env").get("CLOAKBROWSER_LICENSE_KEY") or "").strip()
+    except Exception:  # noqa: BLE001
+        return ""
+
+
+def cloak_license_key() -> str | None:
+    """License for the CloakBrowser binary: Settings → env → backend/.env → ~/.cloakbrowser/license.key."""
+    configured = (
+        _setting("workflows.cloakbrowser_key")
+        or os.environ.get("CLOAKBROWSER_LICENSE_KEY", "").strip()
+        or _cloak_key_from_dotenv()
+    )
+    try:
+        from cloakbrowser.license import resolve_license_key
+
+        return resolve_license_key(configured or None)
+    except ImportError:  # pragma: no cover
+        return configured or None
+
+
+def cloak_claim_url() -> str:
+    try:
+        from cloakbrowser.license import claim_link, get_claim_code
+
+        return claim_link(get_claim_code())
+    except Exception:  # noqa: BLE001 — package missing / cache unusable
+        return "https://cloakbrowser.dev/"
 
 
 def has_display() -> bool:
@@ -80,7 +98,6 @@ class BrowserSession:
     def __init__(self, workflow_id: str, owner: str | None) -> None:
         self.workflow_id = workflow_id
         self.owner = owner
-        self._pw: Any = None
         self._browser: Any = None
         self._context: Any = None
         self.page: Any = None
@@ -93,9 +110,9 @@ class BrowserSession:
 
     async def open(self, p: "OpenParams", log) -> Any:
         try:
-            from playwright.async_api import async_playwright
+            from cloakbrowser import launch_async, launch_persistent_context_async
         except ImportError:  # pragma: no cover
-            raise NodeError("Browser steps need the playwright package on the backend") from None
+            raise NodeError("Browser steps need the cloakbrowser package on the backend") from None
         wanted = (p.headless, p.profile, p.account_id, p.width, p.height)
         if self.is_open and wanted == self._settings and not self.page.is_closed():
             return self.page  # a repeat or a loop pass: keep the window, its tabs and its sign-ins
@@ -106,33 +123,43 @@ class BrowserSession:
         if not headless and not has_display():
             log("No screen on the backend: running the browser hidden")
             headless = True
+        license_key = cloak_license_key()
+        if not license_key:
+            raise NodeError(
+                "CloakBrowser needs a free license key. Open "
+                f"{cloak_claim_url()} — then paste the cb_… key in Settings "
+                "(workflows.cloakbrowser_key) or set CLOAKBROWSER_LICENSE_KEY"
+            )
         exe = browser_executable()
         args = ["--no-first-run", "--no-default-browser-check"]
-        launch: dict[str, Any] = {"headless": headless, "args": args}
+        launch: dict[str, Any] = {"headless": headless, "args": args, "license_key": license_key}
         if exe:
             launch["executable_path"] = exe
         viewport = {"width": p.width, "height": p.height}
 
-        self._pw = await async_playwright().start()
         try:
             profile = self._profile_dir(p)
             if profile:
                 profile.mkdir(parents=True, exist_ok=True)
-                self._context = await self._pw.chromium.launch_persistent_context(
-                    str(profile), viewport=viewport, **launch
-                )
+                self._context = await launch_persistent_context_async(str(profile), viewport=viewport, **launch)
                 self.page = self._context.pages[0] if self._context.pages else await self._context.new_page()
             else:
-                self._browser = await self._pw.chromium.launch(**launch)
+                self._browser = await launch_async(**launch)
                 self._context = await self._browser.new_context(viewport=viewport)
                 self.page = await self._context.new_page()
         except Exception as e:
             await self.close()
             text = str(e)
-            if not exe and ("Executable doesn't exist" in text or "playwright install" in text):
+            name = type(e).__name__
+            if name == "CloakBrowserLicenseError" or "license" in text.lower():
                 raise NodeError(
-                    "No browser found: install Google Chrome, or set workflows.browser_path, "
-                    "or run `playwright install chromium`"
+                    "CloakBrowser license rejected. Claim a free key at "
+                    f"{cloak_claim_url()} then save it in Settings, or: {text.splitlines()[0][:200]}"
+                ) from None
+            if "Executable doesn't exist" in text or "ensure_binary" in text or "download" in text.lower():
+                raise NodeError(
+                    "No CloakBrowser binary: install with `pip install cloakbrowser` "
+                    "(first launch downloads Chromium), or set workflows.browser_path"
                 ) from None
             if "ProcessSingleton" in text or "user data directory is already in use" in text:
                 raise NodeError("This profile is open in another Chrome window: close it and run again") from None
@@ -182,14 +209,15 @@ class BrowserSession:
         return self.page
 
     async def close(self) -> None:
-        for closer in (self._context, self._browser, self._pw):
+        # CloakBrowser patches Browser/Context.close() to also stop Playwright.
+        for closer in (self._context, self._browser):
             if closer is None:
                 continue
             try:
-                await (closer.stop() if closer is self._pw else closer.close())
+                await closer.close()
             except Exception:  # noqa: BLE001,S110 — already gone (window closed by hand)
                 pass
-        self._pw = self._browser = self._context = self.page = None
+        self._browser = self._context = self.page = None
         self._settings = None
 
 

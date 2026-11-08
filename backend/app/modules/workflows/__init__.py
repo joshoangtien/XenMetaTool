@@ -28,8 +28,13 @@ module = Module(
     public_router=public,
     jobs=JOBS,
     # http_private auto: private networks reachable on the user's own computer, not on a server; 1 / 0 to force.
-    # browser_path: a Chrome/Edge binary for browser steps; empty = find one
-    settings={"workflows.http_private": "auto", "workflows.browser_path": ""},
+    # browser_path: optional Chromium binary override; empty = CloakBrowser's stealth binary
+    # cloakbrowser_key: cb_… license (free via cloakbrowser.dev); also accepts CLOAKBROWSER_LICENSE_KEY
+    settings={
+        "workflows.http_private": "auto",
+        "workflows.browser_path": "",
+        "workflows.cloakbrowser_key": "",
+    },
     permissions={
         "workflows.read": "View workflows and their runs",
         "workflows.write": "Create, edit, enable and delete workflows",
