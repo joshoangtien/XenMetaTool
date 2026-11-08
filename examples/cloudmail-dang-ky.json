@@ -1,15 +1,15 @@
 {
   "name": "Cloud Mail - đăng ký lặp lại",
-  "description": "Đăng ký Cloud Mail lặp lại. Sau cú bấm lần 1, CHỜ TOKEN captcha xuất hiện (input[name=cf-turnstile-response]) rồi đệm 1.5s mới bấm lần 2, nên không bấm sớm khi captcha chưa xong. Nếu trang dùng tín hiệu khác, bước chờ token tự bỏ qua (lỗi thì chạy tiếp) và nhánh Thất bại vẫn đỡ. SỬA: URL, PASSWORD (trùng Password + Confirm), INVITE.",
+  "description": "Đăng ký Cloud Mail. Mở cửa sổ Chrome để BẠN TỰ TICK captcha 'I'm human'. Sau cú bấm lần 1, workflow chờ tới khi captcha được giải xong (ô token có giá trị, tối đa 120s), rồi bấm gửi và chờ kết quả server (tối đa 60s) mới đóng. SỬA: URL, PASSWORD (trùng Password+Confirm), INVITE. Vì cần người tự giải captcha từng lần nên để repeat=1 (chạy một lần), không chạy tự động hàng loạt.",
   "nodes": [
     {
       "id": "manual_1",
       "type": "trigger.manual",
       "name": "Bắt đầu (lặp đến khi Dừng)",
       "params": {
-        "repeat": 0,
-        "interval": 3,
-        "continue_on_error": true
+        "repeat": 1,
+        "interval": 0,
+        "continue_on_error": false
       },
       "position": {
         "x": 0,
@@ -152,9 +152,9 @@
     {
       "id": "delay_1",
       "type": "flow.delay",
-      "name": "Đệm thêm 1.5s",
+      "name": "Đệm 1s",
       "params": {
-        "seconds": 1.5
+        "seconds": 1
       },
       "position": {
         "x": 2340,
@@ -185,7 +185,7 @@
       "params": {
         "success": ".el-message--success",
         "failure": ".el-message--error, .el-form-item__error",
-        "timeout": 30
+        "timeout": 60
       },
       "position": {
         "x": 2860,
@@ -251,11 +251,11 @@
     {
       "id": "wait_token",
       "type": "browser.wait",
-      "name": "Chờ captcha xong (token)",
+      "name": "Chờ bạn tick captcha (tối đa 120s)",
       "params": {
-        "selector": "input[name=\"cf-turnstile-response\"]",
+        "selector": "input[name=\"cf-turnstile-response\"]:not([value=\"\"])",
         "state": "attached",
-        "timeout": 20
+        "timeout": 120
       },
       "position": {
         "x": 2210,
