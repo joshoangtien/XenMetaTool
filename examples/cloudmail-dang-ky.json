@@ -1,6 +1,6 @@
 {
   "name": "Cloud Mail - đăng ký lặp lại",
-  "description": "Đăng ký Cloud Mail lặp lại. Email ngẫu nhiên, còn lại cố định. Dùng :visible để chọn đúng form đăng ký. Bỏ bước chờ iframe Turnstile (trang này không hiện iframe) — chỉ chờ 3 giây rồi bấm Sign up lần 2. SỬA: URL, PASSWORD (trùng cả Password lẫn Confirm password), INVITE.",
+  "description": "Đăng ký Cloud Mail lặp lại. Sau cú bấm lần 1, CHỜ TOKEN captcha xuất hiện (input[name=cf-turnstile-response]) rồi đệm 1.5s mới bấm lần 2, nên không bấm sớm khi captcha chưa xong. Nếu trang dùng tín hiệu khác, bước chờ token tự bỏ qua (lỗi thì chạy tiếp) và nhánh Thất bại vẫn đỡ. SỬA: URL, PASSWORD (trùng Password + Confirm), INVITE.",
   "nodes": [
     {
       "id": "manual_1",
@@ -152,9 +152,9 @@
     {
       "id": "delay_1",
       "type": "flow.delay",
-      "name": "Chờ captcha/loading xong",
+      "name": "Đệm thêm 1.5s",
       "params": {
-        "seconds": 3
+        "seconds": 1.5
       },
       "position": {
         "x": 2340,
@@ -247,6 +247,21 @@
         "y": 110
       },
       "onError": "stop"
+    },
+    {
+      "id": "wait_token",
+      "type": "browser.wait",
+      "name": "Chờ captcha xong (token)",
+      "params": {
+        "selector": "input[name=\"cf-turnstile-response\"]",
+        "state": "attached",
+        "timeout": 20
+      },
+      "position": {
+        "x": 2210,
+        "y": 0
+      },
+      "onError": "continue"
     }
   ],
   "edges": [
@@ -329,8 +344,14 @@
       "sourceHandle": "error"
     },
     {
-      "id": "e_click_1_main_delay_1",
+      "id": "e_click_1_main_wait_token",
       "source": "click_1",
+      "target": "wait_token",
+      "sourceHandle": "main"
+    },
+    {
+      "id": "e_wait_token_main_delay_1",
+      "source": "wait_token",
       "target": "delay_1",
       "sourceHandle": "main"
     }
