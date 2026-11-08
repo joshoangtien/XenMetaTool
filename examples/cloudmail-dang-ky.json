@@ -1,0 +1,359 @@
+{
+  "name": "Cloud Mail - đăng ký lặp lại",
+  "description": "Đăng ký Cloud Mail lặp lại. Email = chuỗi ngẫu nhiên (đổi mỗi lần), còn lại cố định. Trang có 2 form (đăng nhập ẩn + đăng ký hiện) nên dùng :visible để chọn đúng ô đang hiện. SỬA trong file: URL, PASSWORD (phải trùng cả ô Password lẫn Confirm password), INVITE. Nếu trang mặc định đã mở sẵn form Đăng ký thì xoá bước 'Bấm sang tab (switch)'.",
+  "nodes": [
+    {
+      "id": "manual_1",
+      "type": "trigger.manual",
+      "name": "Bắt đầu (lặp đến khi Dừng)",
+      "params": {
+        "repeat": 0,
+        "interval": 3,
+        "continue_on_error": true
+      },
+      "position": {
+        "x": 0,
+        "y": 0
+      },
+      "onError": "stop"
+    },
+    {
+      "id": "random_1",
+      "type": "data.random",
+      "name": "Email ngẫu nhiên",
+      "params": {
+        "fields": [
+          {
+            "key": "email",
+            "kind": "text",
+            "option": "12"
+          }
+        ]
+      },
+      "position": {
+        "x": 260,
+        "y": 0
+      },
+      "onError": "stop"
+    },
+    {
+      "id": "open_1",
+      "type": "browser.open",
+      "name": "Mở trình duyệt",
+      "params": {
+        "headless": false,
+        "url": "",
+        "profile": "none",
+        "account_id": "",
+        "width": 1280,
+        "height": 860
+      },
+      "position": {
+        "x": 520,
+        "y": 0
+      },
+      "onError": "stop"
+    },
+    {
+      "id": "goto_1",
+      "type": "browser.goto",
+      "name": "Mở URL",
+      "params": {
+        "url": "https://flame.edu.kg/",
+        "wait_until": "load",
+        "timeout": 60
+      },
+      "position": {
+        "x": 780,
+        "y": 0
+      },
+      "onError": "stop"
+    },
+    {
+      "id": "switch_1",
+      "type": "browser.click",
+      "name": "Bấm sang tab (switch)",
+      "params": {
+        "selector": "#login-box .switch span",
+        "button": "left",
+        "double": false,
+        "timeout": 30
+      },
+      "position": {
+        "x": 1040,
+        "y": 0
+      },
+      "onError": "stop"
+    },
+    {
+      "id": "wait_form",
+      "type": "browser.wait",
+      "name": "Chờ form đăng ký hiện",
+      "params": {
+        "selector": "input[placeholder=\"Confirm password\"]",
+        "state": "visible",
+        "timeout": 30
+      },
+      "position": {
+        "x": 1300,
+        "y": 0
+      },
+      "onError": "stop"
+    },
+    {
+      "id": "fill_1",
+      "type": "browser.fill",
+      "name": "Điền form đăng ký",
+      "params": {
+        "fields": [
+          {
+            "key": "input[placeholder=\"Email\"]:visible",
+            "value": "{{ nodes.random_1.email }}"
+          },
+          {
+            "key": "input[placeholder=\"Password\"]:visible",
+            "value": "MatKhau@123"
+          },
+          {
+            "key": "input[placeholder=\"Confirm password\"]",
+            "value": "MatKhau@123"
+          },
+          {
+            "key": "input[placeholder=\"Invite Code\"]",
+            "value": "MA_MOI_CUA_BAN"
+          }
+        ],
+        "submit": "",
+        "delay_ms": 50,
+        "timeout": 30
+      },
+      "position": {
+        "x": 1560,
+        "y": 0
+      },
+      "onError": "stop"
+    },
+    {
+      "id": "click_1",
+      "type": "browser.click",
+      "name": "Bấm Sign up lần 1",
+      "params": {
+        "selector": "button.el-button--primary.btn:visible",
+        "button": "left",
+        "double": false,
+        "timeout": 30
+      },
+      "position": {
+        "x": 1820,
+        "y": 0
+      },
+      "onError": "stop"
+    },
+    {
+      "id": "wait_captcha",
+      "type": "browser.wait",
+      "name": "Chờ captcha (Turnstile) load",
+      "params": {
+        "selector": "iframe[src*=\"challenges.cloudflare.com\"]",
+        "state": "visible",
+        "timeout": 30
+      },
+      "position": {
+        "x": 2080,
+        "y": 0
+      },
+      "onError": "continue"
+    },
+    {
+      "id": "delay_1",
+      "type": "flow.delay",
+      "name": "Chờ thêm cho captcha xong",
+      "params": {
+        "seconds": 4
+      },
+      "position": {
+        "x": 2340,
+        "y": 0
+      },
+      "onError": "stop"
+    },
+    {
+      "id": "click_2",
+      "type": "browser.click",
+      "name": "Bấm Sign up lần 2",
+      "params": {
+        "selector": "button.el-button--primary.btn:visible",
+        "button": "left",
+        "double": false,
+        "timeout": 30
+      },
+      "position": {
+        "x": 2600,
+        "y": 0
+      },
+      "onError": "stop"
+    },
+    {
+      "id": "check_1",
+      "type": "browser.check",
+      "name": "Thành công hay thất bại?",
+      "params": {
+        "success": ".el-message--success",
+        "failure": ".el-message--error, .el-form-item__error",
+        "timeout": 30
+      },
+      "position": {
+        "x": 2860,
+        "y": 0
+      },
+      "onError": "branch"
+    },
+    {
+      "id": "save_1",
+      "type": "data.save",
+      "name": "Lưu email + mật khẩu",
+      "params": {
+        "fields": [
+          {
+            "key": "email",
+            "value": "{{ nodes.random_1.email }}@flame.edu.kg"
+          },
+          {
+            "key": "password",
+            "value": "MatKhau@123"
+          },
+          {
+            "key": "message",
+            "value": "{{ nodes.check_1.text }}"
+          }
+        ]
+      },
+      "position": {
+        "x": 3120,
+        "y": -110
+      },
+      "onError": "stop"
+    },
+    {
+      "id": "shot_ok",
+      "type": "browser.screenshot",
+      "name": "Chụp khi thành công",
+      "params": {
+        "full_page": false,
+        "selector": ""
+      },
+      "position": {
+        "x": 3380,
+        "y": -110
+      },
+      "onError": "stop"
+    },
+    {
+      "id": "notify_1",
+      "type": "notify",
+      "name": "Báo khi thất bại",
+      "params": {
+        "title": "Lần {{ iteration }} thất bại",
+        "message": "{{ nodes.check_1.text }}{{ nodes.check_1.error }}",
+        "level": "error"
+      },
+      "position": {
+        "x": 3120,
+        "y": 110
+      },
+      "onError": "stop"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e_manual_1_main_random_1",
+      "source": "manual_1",
+      "target": "random_1",
+      "sourceHandle": "main"
+    },
+    {
+      "id": "e_random_1_main_open_1",
+      "source": "random_1",
+      "target": "open_1",
+      "sourceHandle": "main"
+    },
+    {
+      "id": "e_open_1_main_goto_1",
+      "source": "open_1",
+      "target": "goto_1",
+      "sourceHandle": "main"
+    },
+    {
+      "id": "e_goto_1_main_switch_1",
+      "source": "goto_1",
+      "target": "switch_1",
+      "sourceHandle": "main"
+    },
+    {
+      "id": "e_switch_1_main_wait_form",
+      "source": "switch_1",
+      "target": "wait_form",
+      "sourceHandle": "main"
+    },
+    {
+      "id": "e_wait_form_main_fill_1",
+      "source": "wait_form",
+      "target": "fill_1",
+      "sourceHandle": "main"
+    },
+    {
+      "id": "e_fill_1_main_click_1",
+      "source": "fill_1",
+      "target": "click_1",
+      "sourceHandle": "main"
+    },
+    {
+      "id": "e_click_1_main_wait_captcha",
+      "source": "click_1",
+      "target": "wait_captcha",
+      "sourceHandle": "main"
+    },
+    {
+      "id": "e_wait_captcha_main_delay_1",
+      "source": "wait_captcha",
+      "target": "delay_1",
+      "sourceHandle": "main"
+    },
+    {
+      "id": "e_delay_1_main_click_2",
+      "source": "delay_1",
+      "target": "click_2",
+      "sourceHandle": "main"
+    },
+    {
+      "id": "e_click_2_main_check_1",
+      "source": "click_2",
+      "target": "check_1",
+      "sourceHandle": "main"
+    },
+    {
+      "id": "e_check_1_success_save_1",
+      "source": "check_1",
+      "target": "save_1",
+      "sourceHandle": "success"
+    },
+    {
+      "id": "e_save_1_main_shot_ok",
+      "source": "save_1",
+      "target": "shot_ok",
+      "sourceHandle": "main"
+    },
+    {
+      "id": "e_check_1_failure_notify_1",
+      "source": "check_1",
+      "target": "notify_1",
+      "sourceHandle": "failure"
+    },
+    {
+      "id": "e_check_1_error_notify_1",
+      "source": "check_1",
+      "target": "notify_1",
+      "sourceHandle": "error"
+    }
+  ]
+}
