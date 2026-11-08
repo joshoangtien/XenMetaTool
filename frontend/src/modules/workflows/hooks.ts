@@ -39,6 +39,24 @@ export function useRunDetail(runId: string | null) {
   })
 }
 
+export function useRecords(id: string, enabled: boolean) {
+  const interval = useFallbackInterval()
+  return useQuery({ queryKey: workflowKeys.records(id), queryFn: () => workflowsApi.records(id), enabled, refetchInterval: interval })
+}
+
+export function useClearRecords() {
+  const { t } = useTranslation()
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: workflowsApi.clearRecords,
+    onSuccess: (r, id) => {
+      toast.success(t('workflows.records.cleared', { count: r.deleted }))
+      return qc.invalidateQueries({ queryKey: workflowKeys.records(id) })
+    },
+    onError: (e) => toast.error(t('common.error'), { description: describeError(e) }),
+  })
+}
+
 export function useAccountsList(enabled: boolean) {
   return useQuery({ queryKey: workflowKeys.accounts(), queryFn: workflowsApi.accounts, enabled, staleTime: 60_000, retry: false })
 }
@@ -88,6 +106,9 @@ export function useWorkflowActions() {
 export function useWorkflowsRealtime() {
   const qc = useQueryClient()
   useRealtimeEvent('workflows.changed', () => void qc.invalidateQueries({ queryKey: workflowKeys.list() }))
+  useRealtimeEvent<{ workflow_id: string }>('workflows.records', ({ data }) => {
+    void qc.invalidateQueries({ queryKey: workflowKeys.records(data.workflow_id) })
+  })
   useRealtimeEvent<RunEvent>('workflows.run', ({ data }) => {
     void qc.invalidateQueries({ queryKey: workflowKeys.runs(data.workflow_id) })
     void qc.invalidateQueries({ queryKey: workflowKeys.run(data.run_id) })

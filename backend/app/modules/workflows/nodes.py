@@ -9,7 +9,10 @@ import asyncio
 import ipaddress
 import json
 import re
+import secrets
 import socket
+import string
+import uuid
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from datetime import timedelta
@@ -23,7 +26,7 @@ from app.core.config import get_settings
 from app.db import session_scope, utcnow
 from app.modules.system.models import Setting
 from app.modules.workflows.template import to_text
-from app.services.events import notify
+from app.services.events import get_bus, notify
 
 MAX_BODY = 2 * 1024 * 1024
 TRIGGERS = ("trigger.manual", "trigger.schedule", "trigger.webhook")
@@ -116,6 +119,113 @@ class SetParams(BaseModel):
 
 async def _set(ctx: NodeContext, p: SetParams) -> NodeResult:
     return NodeResult({f.key: f.value for f in p.fields if f.key})
+
+
+# ---- random data: a fresh value on every pass (sign-ups, test data) ----
+
+RANDOM_KINDS = (
+    "text",
+    "number",
+    "email",
+    "username",
+    "name",
+    "phone",
+    "password",
+    "uuid",
+    "date",
+    "pick",
+)
+FIRST = ("An", "Bình", "Chi", "Dũng", "Giang", "Hà", "Khánh", "Linh", "Minh", "Nam", "Phương", "Quân", "Thảo", "Vy")
+LAST = ("Nguyễn", "Trần", "Lê", "Phạm", "Hoàng", "Phan", "Vũ", "Đặng", "Bùi", "Đỗ", "Hồ", "Ngô", "Dương", "Lý")
+
+
+class RandomField(BaseModel):
+    key: str = Field(min_length=1, max_length=100)
+    kind: Literal[RANDOM_KINDS] = "text"  # type: ignore[valid-type]
+    # text/username/password: length · number: "min-max" · email: domain · pick: choices, one per line or comma
+    option: str = Field(default="", max_length=2000)
+
+    @field_validator("option", mode="before")
+    @classmethod
+    def _text(cls, v: Any) -> str:
+        return to_text(v)
+
+
+class RandomParams(BaseModel):
+    fields: list[RandomField] = Field(default_factory=list, max_length=50)
+
+
+def random_value(kind: str, option: str) -> Any:
+    rng = secrets.SystemRandom()
+    alnum = string.ascii_lowercase + string.digits
+
+    def length(default: int) -> int:
+        try:
+            return max(1, min(256, int(option)))
+        except ValueError:
+            return default
+
+    if kind == "text":
+        return "".join(rng.choice(alnum) for _ in range(length(8)))
+    if kind == "username":
+        return rng.choice(string.ascii_lowercase) + "".join(rng.choice(alnum) for _ in range(length(10) - 1))
+    if kind == "password":
+        n = max(8, length(14))
+        pools = (string.ascii_lowercase, string.ascii_uppercase, string.digits, "!@#$%^&*")
+        chars = [rng.choice(p) for p in pools] + [rng.choice("".join(pools)) for _ in range(n - len(pools))]
+        rng.shuffle(chars)
+        return "".join(chars)
+    if kind == "number":
+        lo, _, hi = option.partition("-")
+        try:
+            a, b = int(lo or 0), int(hi or 1000)
+        except ValueError:
+            raise NodeError(f"Number range {option!r}: use min-max, e.g. 1-100") from None
+        return rng.randint(min(a, b), max(a, b))
+    if kind == "email":
+        domain = option.strip().lstrip("@") or "example.com"
+        return f"{random_value('username', '10')}@{domain}"
+    if kind == "name":
+        return f"{rng.choice(LAST)} {rng.choice(FIRST)}"
+    if kind == "phone":
+        return "0" + rng.choice("35789") + "".join(rng.choice(string.digits) for _ in range(8))
+    if kind == "uuid":
+        return str(uuid.uuid4())
+    if kind == "date":
+        return (utcnow() - timedelta(days=rng.randint(18 * 365, 50 * 365))).date().isoformat()
+    if kind == "pick":
+        choices = [c.strip() for c in re.split(r"[\n,]", option) if c.strip()]
+        if not choices:
+            raise NodeError("Pick needs choices, one per line or separated by commas")
+        return rng.choice(choices)
+    raise NodeError(f"Unknown random kind {kind}")
+
+
+async def _random(ctx: NodeContext, p: RandomParams) -> NodeResult:
+    return NodeResult({f.key: random_value(f.kind, f.option) for f in p.fields})
+
+
+# ---- saved data: rows kept with the workflow, viewable and exportable as CSV ----
+
+
+class SaveParams(BaseModel):
+    fields: list[KeyValue] = Field(default_factory=list, min_length=1, max_length=100)
+
+
+async def _save(ctx: NodeContext, p: SaveParams) -> NodeResult:
+    from app.modules.workflows.models import WorkflowRecord
+
+    data = {f.key: f.value for f in p.fields if f.key}
+    if len(json.dumps(data, default=str)) > 100_000:
+        raise NodeError("A saved row is limited to 100 KB")
+    with session_scope() as s:
+        row = WorkflowRecord(workflow_id=ctx.workflow_id, run_id=ctx.run_id or None, data=data)
+        s.add(row)
+        s.commit()
+        row_id = row.id
+    get_bus().publish("workflows.records", {"workflow_id": ctx.workflow_id})
+    ctx.log(f"Saved row #{row_id}")
+    return NodeResult({"id": row_id, **data})
 
 
 class NotifyParams(BaseModel):
@@ -515,6 +625,8 @@ NODE_TYPES: dict[str, NodeType] = {
     "trigger.webhook": NodeType(RepeatParams, _trigger, trigger=True),
     "http.request": NodeType(HttpParams, _http),
     "data.set": NodeType(SetParams, _set),
+    "data.random": NodeType(RandomParams, _random),
+    "data.save": NodeType(SaveParams, _save),
     "flow.if": NodeType(IfParams, _if, outputs=("true", "false")),
     "flow.loop": NodeType(LoopParams, _loop, outputs=("item", "done")),
     "flow.delay": NodeType(DelayParams, _delay),

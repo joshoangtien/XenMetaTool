@@ -1,9 +1,12 @@
+import csv
+import io
 import json
+import re
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel, Field
-from sqlmodel import Session, col, select
+from sqlmodel import Session, col, delete, func, select
 
 from app.db import get_session, session_scope
 from app.modules.auth.principal import Principal, require_permission
@@ -11,9 +14,10 @@ from app.modules.tasks.models import Task, task_view
 from app.modules.tasks.runner import runner
 from app.modules.workflows import service
 from app.modules.workflows.browser import FILE, files_dir
-from app.modules.workflows.models import Workflow, WorkflowRun
+from app.modules.workflows.models import Workflow, WorkflowRecord, WorkflowRun
 from app.modules.workflows.service import WorkflowIn
 from app.services import ratelimit
+from app.services.events import get_bus
 
 router = APIRouter(prefix="/workflows", tags=["workflows"])
 public = APIRouter(prefix="/workflows/hooks", tags=["workflows"])
@@ -147,6 +151,75 @@ def run_file(run_id: str, name: str, s: Session = Depends(get_session)) -> FileR
 def list_runs(workflow_id: str, limit: int = Query(30, ge=1, le=200), s: Session = Depends(get_session)) -> list[dict]:
     _get(s, workflow_id)
     return [task_view(t) | {"trigger": r.trigger} for r, t in service.runs(s, workflow_id, limit)]
+
+
+# ---- rows saved by data.save steps ----
+
+FORMULA_START = ("=", "+", "-", "@", "\t", "\r", "'")
+
+
+def _cell(value: object) -> object:
+    """A spreadsheet runs a cell starting with `=` as a formula: an apostrophe keeps it text."""
+    if isinstance(value, dict | list):
+        value = json.dumps(value, ensure_ascii=False)
+    if isinstance(value, str) and value.startswith(FORMULA_START):
+        return f"'{value}"
+    return value
+
+
+def _columns(rows: list[WorkflowRecord]) -> list[str]:
+    seen: dict[str, None] = {}
+    for r in rows:
+        for k in r.data:
+            seen.setdefault(k, None)
+    return list(seen)
+
+
+@router.get("/{workflow_id}/records", dependencies=READ)
+def list_records(
+    workflow_id: str,
+    limit: int = Query(200, ge=1, le=1000),
+    offset: int = Query(0, ge=0),
+    s: Session = Depends(get_session),
+) -> dict:
+    _get(s, workflow_id)
+    where = WorkflowRecord.workflow_id == workflow_id
+    total = s.exec(select(func.count()).select_from(WorkflowRecord).where(where)).one()
+    q = select(WorkflowRecord).where(where).order_by(col(WorkflowRecord.id).desc()).offset(offset).limit(limit)
+    rows = list(s.exec(q).all())
+    return {
+        "total": total,
+        "columns": _columns(rows),
+        "rows": [r.model_dump(mode="json", exclude={"workflow_id"}) for r in rows],
+    }
+
+
+@router.get("/{workflow_id}/records.csv", dependencies=READ)
+def export_records(workflow_id: str, s: Session = Depends(get_session)) -> Response:
+    wf = _get(s, workflow_id)
+    q = select(WorkflowRecord).where(WorkflowRecord.workflow_id == workflow_id).order_by(col(WorkflowRecord.id))
+    rows = list(s.exec(q.limit(100_000)).all())
+    columns = _columns(rows)
+    out = io.StringIO(newline="")
+    writer = csv.writer(out)
+    writer.writerow(["#", "saved_at", "run_id", *columns])
+    for r in rows:
+        writer.writerow([r.id, r.created_at.isoformat(), r.run_id or "", *(_cell(r.data.get(c, "")) for c in columns)])
+    name = re.sub(r"[^\w-]+", "_", wf.name).strip("_") or "workflow"
+    return Response(
+        out.getvalue().encode("utf-8-sig"),  # the BOM makes Excel read it as UTF-8
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="{name}-data.csv"'},
+    )
+
+
+@router.delete("/{workflow_id}/records", dependencies=[Depends(require_permission("workflows.write"))])
+def clear_records(workflow_id: str, s: Session = Depends(get_session)) -> dict[str, int]:
+    _get(s, workflow_id)
+    deleted = s.exec(delete(WorkflowRecord).where(col(WorkflowRecord.workflow_id) == workflow_id)).rowcount
+    s.commit()
+    get_bus().publish("workflows.records", {"workflow_id": workflow_id})
+    return {"deleted": deleted}
 
 
 @public.post("/{key}", status_code=202)

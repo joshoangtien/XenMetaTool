@@ -41,10 +41,11 @@ import { NodeConfig } from './node-config'
 import { DRAG_TYPE, Palette } from './palette'
 import { RunConsole } from './run-console'
 import { RunDialog } from './run-dialog'
+import { RecordsPanel } from './records-panel'
 import { RunsPanel } from './runs-panel'
 
 const nodeTypes = { wf: FlowNodeCard }
-const EDGE_COLOR: Record<string, string> = { true: 'var(--success)', false: 'var(--destructive)', error: 'var(--destructive)', item: 'var(--warning)', done: 'var(--info)' }
+const EDGE_COLOR: Record<string, string> = { true: 'var(--success)', false: 'var(--destructive)', error: 'var(--destructive)', item: 'var(--warning)', done: 'var(--info)', success: 'var(--success)', failure: 'var(--destructive)' }
 
 const toFlowNode = (n: WfNode): FlowNode => ({ id: n.id, type: 'wf', position: n.position, data: { node: n } })
 const toFlowEdge = (e: WfEdge): Edge => ({ id: e.id, source: e.source, target: e.target, sourceHandle: e.sourceHandle ?? 'main' })
@@ -67,7 +68,7 @@ function Canvas({ workflow, onBack }: { workflow: Workflow; onBack: () => void }
   const [rfEdges, setRfEdges] = useState<Edge[]>(() => workflow.edges.map(toFlowEdge))
   const [saved, setSaved] = useState(() => snapshot(workflow))
   const [selected, setSelected] = useState<string | null>(null)
-  const [tab, setTab] = useState<'node' | 'runs'>('runs')
+  const [tab, setTab] = useState<'node' | 'runs' | 'data'>('runs')
   const [runId, setRunId] = useState<string | null>(null)
   const [runOpen, setRunOpen] = useState(false)
   const [consoleOpen, setConsoleOpen] = useState(false)
@@ -332,11 +333,12 @@ function Canvas({ workflow, onBack }: { workflow: Workflow; onBack: () => void }
         </Card>
 
         <Card className="min-h-0 gap-0 overflow-hidden rounded-2xl p-0 shadow-soft">
-          <Tabs value={tab} onValueChange={(v) => setTab(v as 'node' | 'runs')} className="flex min-h-0 flex-1 flex-col gap-0">
+          <Tabs value={tab} onValueChange={(v) => setTab(v as 'node' | 'runs' | 'data')} className="flex min-h-0 flex-1 flex-col gap-0">
             <div className="border-b p-2">
               <TabsList className="h-8 w-full">
                 <TabsTrigger value="node" className="text-xs">{t('workflows.tabs.node')}</TabsTrigger>
                 <TabsTrigger value="runs" className="text-xs">{t('workflows.tabs.runs')}</TabsTrigger>
+                <TabsTrigger value="data" className="text-xs">{t('workflows.tabs.data')}</TabsTrigger>
               </TabsList>
             </div>
             <TabsContent value="node" className="min-h-0 flex-1 overflow-y-auto p-3">
@@ -366,6 +368,9 @@ function Canvas({ workflow, onBack }: { workflow: Workflow; onBack: () => void }
                   if (id) setConsoleOpen(true)
                 }}
               />
+            </TabsContent>
+            <TabsContent value="data" className="min-h-0 flex-1 overflow-y-auto p-3">
+              <RecordsPanel workflowId={workflow.id} name={body.name} active={tab === 'data'} />
             </TabsContent>
           </Tabs>
         </Card>

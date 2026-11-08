@@ -20,12 +20,12 @@ def edge(source, target, handle="main"):
     return {"id": f"{source}-{target}-{handle}", "source": source, "target": target, "sourceHandle": handle}
 
 
-def finished(client, run_id):
+def finished(client, run_id, timeout=10):
     def check():
         r = client.get(f"/api/workflows/runs/{run_id}").json()
         return r if r["run"]["status"] in ("done", "failed", "stopped") else None
 
-    return wait_for(check, timeout=10)
+    return wait_for(check, timeout=timeout)
 
 
 # ---- pure parts ----
@@ -404,3 +404,151 @@ def test_browser_steps_need_their_permission(client, make_user):
     body = {"name": "b", "nodes": [node("t", "trigger.manual"), node("o", "browser.open")], "edges": [edge("t", "o")]}
     r = builder.post("/api/workflows", json=body)
     assert r.status_code == 422 and "workflows.browser" in r.json()["detail"]
+
+
+# ---- the full "fill a form again and again" scenario ----
+
+SCENARIO = {
+    "/": b"""<!doctype html><meta charset="utf-8"><title>Start</title>
+<a id="start" href="/form"><button>Bat dau</button></a>""",
+    "/form": b"""<!doctype html><meta charset="utf-8"><title>Form</title><div id="app">Loading...</div>
+<script>
+setTimeout(() => {
+  app.innerHTML = `<form id="f" onsubmit="return false">
+    <input id="email"><input id="name"><input id="phone"><input id="age">
+    <button id="next">Next</button></form><div id="step2"></div><div id="result"></div>`;
+  next.onclick = () => {
+    step2.textContent = 'Loading data...';
+    setTimeout(() => {
+      step2.innerHTML = '<button id="confirm">Confirm</button>';
+      document.getElementById('confirm').onclick = () => {
+        const ok = Number(age.value) >= 50 && email.value.includes('@');
+        result.innerHTML = ok ? '<p class="success">Saved!</p>' : '<p class="error">Age must be at least 50</p>';
+      };
+    }, 300);
+  };
+}, 300);
+</script>""",
+}
+
+
+@pytest.fixture
+def scenario_site():
+    import http.server
+    import threading
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):  # noqa: N802
+            body = SCENARIO.get(self.path.split("?")[0])
+            self.send_response(200 if body else 404)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.end_headers()
+            self.wfile.write(body or b"")
+
+        def log_message(self, *a):
+            pass
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    yield f"http://127.0.0.1:{server.server_port}/"
+    server.shutdown()
+
+
+@pytest.mark.skipif(not __import__("os").path.exists(BROWSER), reason="no Chromium on this machine")
+def test_fill_form_repeatedly_saving_successes_and_reporting_failures(client, scenario_site, monkeypatch):
+    monkeypatch.setenv("XENMETA_BROWSER_PATH", BROWSER)
+    fill = [
+        {"key": "#email", "value": "{{ nodes.data.email }}"},
+        {"key": "#name", "value": "{{ nodes.data.name }}"},
+        {"key": "#phone", "value": "{{ nodes.data.phone }}"},
+        {"key": "#age", "value": "{{ nodes.data.age }}"},
+    ]
+    body = {
+        "name": "Sign-ups",
+        "nodes": [
+            node("t", "trigger.manual", repeat=6),
+            node(
+                "data",
+                "data.random",
+                fields=[
+                    {"key": "email", "kind": "email", "option": "example.com"},
+                    {"key": "name", "kind": "name"},
+                    {"key": "phone", "kind": "phone"},
+                    {"key": "age", "kind": "number", "option": "1-100"},
+                ],
+            ),
+            node("open", "browser.open", headless=True),
+            node("go", "browser.goto", url=scenario_site),  # 1) the url, loaded
+            node("start", "browser.click", selector="#start"),  # 2) click
+            node("form", "browser.wait", selector="#f"),  # 3) the next screen rendered
+            node("fill", "browser.fill", fields=fill, submit="#next"),  # 4) 4 inputs, then click
+            node("confirm", "browser.click", selector="#confirm"),  # 5) waits for the data, clicks
+            node("check", "browser.check", success=".success", failure=".error"),  # 6) success or not
+            node("save", "data.save", fields=[*fill_keys(), {"key": "result", "value": "{{ nodes.check.text }}"}]),
+            node("close_ok", "browser.close"),  # 7) close and keep what was entered
+            node("close_bad", "browser.close"),
+            node("report", "notify", title="Failed: {{ nodes.check.text }}", level="error"),  # 8) close, show error
+        ],
+        "edges": [
+            edge("t", "data"),
+            edge("data", "open"),
+            edge("open", "go"),
+            edge("go", "start"),
+            edge("start", "form"),
+            edge("form", "fill"),
+            edge("fill", "confirm"),
+            edge("confirm", "check"),
+            edge("check", "save", "success"),
+            edge("save", "close_ok"),
+            edge("check", "close_bad", "failure"),
+            edge("close_bad", "report"),
+        ],
+    }
+    wf = client.post("/api/workflows", json=body).json()
+    assert "id" in wf, wf
+    result = finished(client, client.post(f"/api/workflows/{wf['id']}/run").json()["id"], timeout=90)
+    assert result["run"]["status"] == "done", "\n".join(x["line"] for x in result["logs"][-12:])
+
+    nodes = result["nodes"]
+    succeeded = nodes.get("save", {}).get("runs", 0)
+    failed = nodes.get("report", {}).get("runs", 0)
+    assert succeeded + failed == 6 and nodes["check"]["runs"] == 6
+
+    records = client.get(f"/api/workflows/{wf['id']}/records").json()
+    assert records["total"] == succeeded
+    assert records["columns"] == ["email", "name", "phone", "age", "result"]
+    for row in records["rows"]:
+        assert row["data"]["age"] >= 50 and row["data"]["result"] == "Saved!"
+    emails = [r["data"]["email"] for r in records["rows"]]
+    assert len(set(emails)) == len(emails)  # a fresh random value every pass
+
+    csv_text = client.get(f"/api/workflows/{wf['id']}/records.csv").content.decode("utf-8-sig")
+    assert csv_text.splitlines()[0] == "#,saved_at,run_id,email,name,phone,age,result"
+    assert len(csv_text.splitlines()) == succeeded + 1
+    assert client.delete(f"/api/workflows/{wf['id']}/records").json() == {"deleted": succeeded}
+
+
+def fill_keys():
+    return [{"key": k, "value": f"{{{{ nodes.data.{k} }}}}"} for k in ("email", "name", "phone", "age")]
+
+
+def test_random_values_and_csv_formula_guard(client):
+    from app.modules.workflows.nodes import random_value
+
+    assert len(random_value("text", "12")) == 12
+    assert 5 <= random_value("number", "5-7") <= 7
+    assert random_value("email", "@x.io").endswith("@x.io")
+    pw = random_value("password", "16")
+    assert len(pw) == 16 and any(c.isupper() for c in pw) and any(c.isdigit() for c in pw)
+    assert random_value("pick", "a, b") in ("a", "b")
+    assert random_value("text", "") != random_value("text", "")
+
+    body = {
+        "name": "Save",
+        "nodes": [node("t", "trigger.manual"), node("s", "data.save", fields=[{"key": "v", "value": "=1+1"}])],
+        "edges": [edge("t", "s")],
+    }
+    wf = client.post("/api/workflows", json=body).json()
+    finished(client, client.post(f"/api/workflows/{wf['id']}/run").json()["id"])
+    csv_text = client.get(f"/api/workflows/{wf['id']}/records.csv").content.decode("utf-8-sig")
+    assert csv_text.splitlines()[1].endswith(",'=1+1")  # not run as a formula in a spreadsheet

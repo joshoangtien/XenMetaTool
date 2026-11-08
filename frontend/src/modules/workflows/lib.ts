@@ -162,7 +162,7 @@ export const exportable = (w: WorkflowBody) => ({ name: w.name, description: w.d
 
 // ---- starter templates ----
 
-type Template = { key: 'blank' | 'http' | 'schedule' | 'webhook'; body: Omit<WorkflowBody, 'name' | 'enabled'> }
+type Template = { key: 'blank' | 'formLoop' | 'http' | 'schedule' | 'webhook'; body: Omit<WorkflowBody, 'name' | 'enabled'> }
 
 const at = (x: number, y = 0) => ({ x, y })
 
@@ -170,6 +170,96 @@ export const TEMPLATES: readonly Template[] = [
   {
     key: 'blank',
     body: { description: '', nodes: [{ id: 'manual_1', type: 'trigger.manual', name: '', params: {}, position: at(0), onError: 'stop' }], edges: [] },
+  },
+  {
+    // the classic sign-up loop: random data → page → form → wait → confirm → success saved / failure reported, again and again
+    key: 'formLoop',
+    body: {
+      description: '',
+      nodes: [
+        { id: 'manual_1', type: 'trigger.manual', name: '', params: { repeat: 5, interval: 2, continue_on_error: true }, position: at(0), onError: 'stop' },
+        {
+          id: 'random_1',
+          type: 'data.random',
+          name: '',
+          params: {
+            fields: [
+              { key: 'email', kind: 'email', option: 'example.com' },
+              { key: 'name', kind: 'name', option: '' },
+              { key: 'phone', kind: 'phone', option: '' },
+              { key: 'password', kind: 'password', option: '14' },
+            ],
+          },
+          position: at(260),
+          onError: 'stop',
+        },
+        { id: 'browser_open_1', type: 'browser.open', name: '', params: { ...nodeDef('browser.open')!.defaults }, position: at(520), onError: 'stop' },
+        { id: 'browser_goto_1', type: 'browser.goto', name: '', params: { url: 'https://example.com/', wait_until: 'load', timeout: 30 }, position: at(780), onError: 'stop' },
+        { id: 'browser_click_1', type: 'browser.click', name: '', params: { selector: '#start', button: 'left', double: false, timeout: 30 }, position: at(1040), onError: 'stop' },
+        { id: 'browser_wait_1', type: 'browser.wait', name: '', params: { selector: 'form', state: 'visible', timeout: 30 }, position: at(1300), onError: 'stop' },
+        {
+          id: 'browser_fill_1',
+          type: 'browser.fill',
+          name: '',
+          params: {
+            fields: [
+              { key: '#email', value: '{{ nodes.random_1.email }}' },
+              { key: '#name', value: '{{ nodes.random_1.name }}' },
+              { key: '#phone', value: '{{ nodes.random_1.phone }}' },
+              { key: '#password', value: '{{ nodes.random_1.password }}' },
+            ],
+            submit: 'button[type=submit]',
+            delay_ms: 0,
+            timeout: 30,
+          },
+          position: at(1560),
+          onError: 'stop',
+        },
+        { id: 'browser_click_2', type: 'browser.click', name: '', params: { selector: '#confirm', button: 'left', double: false, timeout: 60 }, position: at(1820), onError: 'stop' },
+        { id: 'browser_check_1', type: 'browser.check', name: '', params: { success: '.alert-success', failure: '.alert-danger', timeout: 60 }, position: at(2080), onError: 'branch' },
+        {
+          id: 'save_1',
+          type: 'data.save',
+          name: '',
+          params: {
+            fields: [
+              { key: 'email', value: '{{ nodes.random_1.email }}' },
+              { key: 'name', value: '{{ nodes.random_1.name }}' },
+              { key: 'phone', value: '{{ nodes.random_1.phone }}' },
+              { key: 'password', value: '{{ nodes.random_1.password }}' },
+              { key: 'message', value: '{{ nodes.browser_check_1.text }}' },
+            ],
+          },
+          position: at(2360, -100),
+          onError: 'stop',
+        },
+        { id: 'browser_close_1', type: 'browser.close', name: '', params: {}, position: at(2640, -100), onError: 'stop' },
+        { id: 'browser_close_2', type: 'browser.close', name: '', params: {}, position: at(2360, 100), onError: 'stop' },
+        {
+          id: 'notify_1',
+          type: 'notify',
+          name: '',
+          params: { title: '✗ {{ nodes.random_1.email }}', message: '{{ nodes.browser_check_1.text }}{{ nodes.browser_check_1.error }}', level: 'error' },
+          position: at(2640, 100),
+          onError: 'stop',
+        },
+      ],
+      edges: [
+        { id: 'e1', source: 'manual_1', target: 'random_1', sourceHandle: 'main' },
+        { id: 'e2', source: 'random_1', target: 'browser_open_1', sourceHandle: 'main' },
+        { id: 'e3', source: 'browser_open_1', target: 'browser_goto_1', sourceHandle: 'main' },
+        { id: 'e4', source: 'browser_goto_1', target: 'browser_click_1', sourceHandle: 'main' },
+        { id: 'e5', source: 'browser_click_1', target: 'browser_wait_1', sourceHandle: 'main' },
+        { id: 'e6', source: 'browser_wait_1', target: 'browser_fill_1', sourceHandle: 'main' },
+        { id: 'e7', source: 'browser_fill_1', target: 'browser_click_2', sourceHandle: 'main' },
+        { id: 'e8', source: 'browser_click_2', target: 'browser_check_1', sourceHandle: 'main' },
+        { id: 'e9', source: 'browser_check_1', target: 'save_1', sourceHandle: 'success' },
+        { id: 'e10', source: 'save_1', target: 'browser_close_1', sourceHandle: 'main' },
+        { id: 'e11', source: 'browser_check_1', target: 'browser_close_2', sourceHandle: 'failure' },
+        { id: 'e12', source: 'browser_check_1', target: 'browser_close_2', sourceHandle: 'error' },
+        { id: 'e13', source: 'browser_close_2', target: 'notify_1', sourceHandle: 'main' },
+      ],
+    },
   },
   {
     key: 'http',

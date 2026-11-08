@@ -39,3 +39,15 @@ class WorkflowRun(SQLModel, table=True):
     workflow_id: str = Field(foreign_key="workflow.id", index=True, ondelete="CASCADE")
     trigger: str = Field(default="manual", max_length=16)  # manual | schedule | webhook
     created_at: datetime = Field(default_factory=utcnow, sa_type=UTCDateTime, index=True)
+
+
+class WorkflowRecord(SQLModel, table=True):
+    """A row a `data.save` step stored: what a run entered or collected, kept after the run."""
+
+    __tablename__ = "workflow_record"
+
+    id: int | None = Field(default=None, primary_key=True)
+    workflow_id: str = Field(foreign_key="workflow.id", index=True, ondelete="CASCADE")
+    run_id: str | None = Field(default=None, max_length=32)
+    data: dict = Field(default_factory=dict, sa_column=Column(JSON, nullable=False))
+    created_at: datetime = Field(default_factory=utcnow, sa_type=UTCDateTime, index=True)

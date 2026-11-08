@@ -16,6 +16,8 @@ const HANDLE_TONE: Record<string, string> = {
   error: '!bg-destructive',
   item: '!bg-warning',
   done: '!bg-info',
+  success: '!bg-success',
+  failure: '!bg-destructive',
 }
 
 function StatusIcon({ report }: { report?: NodeReport }) {

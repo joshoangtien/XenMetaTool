@@ -352,6 +352,84 @@ async def _extract(ctx: NodeContext, p: ExtractParams) -> NodeResult:
         raise _friendly(e, p.selector) from None
 
 
+KIND_OF_INPUT = "el => el.tagName.toLowerCase() + ':' + (el.type || '')"
+
+
+class FillField(BaseModel):
+    key: str = Field(min_length=1, max_length=1000)  # the input's selector
+    value: Any = ""
+
+
+class FillParams(_Text):
+    fields: list[FillField] = Field(min_length=1, max_length=50)
+    submit: str = Field(default="", max_length=1000)  # selector of the button to click afterwards
+    delay_ms: int = Field(default=0, ge=0, le=1000)
+    timeout: float = Field(default=30, ge=1, le=300)
+
+
+async def _fill(ctx: NodeContext, p: FillParams) -> NodeResult:
+    """Several inputs in one step, then optionally the submit button. Values are never logged."""
+    page = await ctx.browser().current(ctx.log)
+    ctx.log(f"Fill {len(p.fields)} field(s)" + (f", then click {p.submit}" if p.submit else ""))
+    current = ""
+    try:
+        for f in p.fields:
+            current = f.key
+            target = page.locator(f.key).first
+            text = to_text(f.value)
+            tag = await target.evaluate(KIND_OF_INPUT, timeout=_ms(p.timeout))
+            if tag.startswith("select"):
+                await target.select_option(text, timeout=_ms(p.timeout))
+            elif tag in ("input:checkbox", "input:radio"):
+                await target.set_checked(text.lower() in ("1", "true", "yes", "on"), timeout=_ms(p.timeout))
+            elif p.delay_ms:
+                await target.fill("", timeout=_ms(p.timeout))
+                await target.press_sequentially(text, delay=p.delay_ms)
+            else:
+                await target.fill(text, timeout=_ms(p.timeout))
+        if p.submit:
+            current = p.submit
+            await page.locator(p.submit).first.click(timeout=_ms(p.timeout))
+    except Exception as e:  # noqa: BLE001
+        raise _friendly(e, current) from None
+    return NodeResult({"filled": len(p.fields), "submitted": bool(p.submit)})
+
+
+class CheckParams(_Text):
+    success: str = Field(min_length=1, max_length=1000)  # selector that means it worked, e.g. text=Thành công
+    failure: str = Field(default="", max_length=1000)  # selector that means it didn't, e.g. .error
+    timeout: float = Field(default=30, ge=1, le=600)
+
+
+async def _check(ctx: NodeContext, p: CheckParams) -> NodeResult:
+    """Wait for whichever comes first, the success or the failure element, and follow that branch."""
+    page = await ctx.browser().current(ctx.log)
+    ctx.log(f"Waiting for {p.success}" + (f" or {p.failure}" if p.failure else ""))
+    watched = {"success": page.locator(p.success).first}
+    if p.failure:
+        watched["failure"] = page.locator(p.failure).first
+    timeout = _ms(p.timeout)
+    tasks = {asyncio.create_task(loc.wait_for(state="visible", timeout=timeout)): name for name, loc in watched.items()}
+    pending = set(tasks)
+    try:
+        while pending:
+            done, pending = await asyncio.wait(pending, return_when=asyncio.FIRST_COMPLETED)
+            for task in done:
+                if task.exception() is None:
+                    outcome = tasks[task]
+                    loc = watched[outcome]
+                    try:
+                        text = (await loc.inner_text(timeout=2000)).strip()[:2000]
+                    except Exception:  # noqa: BLE001 — gone again already: the outcome still stands
+                        text = ""
+                    ctx.log(f"Result: {outcome}" + (f" — {text[:200]}" if text else ""))
+                    return NodeResult({"result": outcome, "text": text, "url": page.url}, outcome)
+    finally:
+        for task in pending:
+            task.cancel()
+    raise NodeError(f"Neither the success nor the failure element appeared within {p.timeout:g}s")
+
+
 class ScreenshotParams(_Text):
     full_page: bool = False
     selector: str = Field(default="", max_length=1000)  # empty = the page
@@ -393,6 +471,8 @@ BROWSER_NODES: dict[str, NodeType] = {
     "browser.click": NodeType(ClickParams, _click, permission=BROWSER),
     "browser.type": NodeType(TypeParams, _type, permission=BROWSER),
     "browser.wait": NodeType(WaitForParams, _wait_for, permission=BROWSER),
+    "browser.fill": NodeType(FillParams, _fill, permission=BROWSER),
+    "browser.check": NodeType(CheckParams, _check, outputs=("success", "failure"), permission=BROWSER),
     "browser.extract": NodeType(ExtractParams, _extract, permission=BROWSER),
     "browser.screenshot": NodeType(ScreenshotParams, _screenshot, permission=BROWSER),
     "browser.close": NodeType(NoParams, _close, permission=BROWSER),

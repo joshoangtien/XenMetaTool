@@ -1,5 +1,9 @@
 import {
   AppWindow,
+  Database,
+  Dices,
+  TextCursorInput,
+  ListChecks,
   Bell,
   Camera,
   CircleX,
@@ -31,7 +35,9 @@ export type FieldDef =
   /** `values`: what each option stores, when that isn't the option itself (e.g. booleans) */
   | { key: string; kind: 'select'; options: readonly string[]; translate?: boolean; values?: readonly unknown[] }
   | { key: string; kind: 'switch' }
-  | { key: string; kind: 'keyvalue' }
+  /** `keyLabel` / `valueLabel`: i18n keys under workflows.config for the two columns */
+  | { key: string; kind: 'keyvalue'; keyLabel?: 'selector' | 'key'; keyPlaceholder?: string }
+  | { key: string; kind: 'random' }
   | { key: string; kind: 'platform' }
   | { key: string; kind: 'action' }
   | { key: string; kind: 'account' }
@@ -146,6 +152,26 @@ export const NODE_DEFS: readonly NodeDef[] = [
     key: 'set',
     category: 'data',
     icon: SquarePen,
+    tone: 'bg-success/15 text-success',
+    outputs: ['main'],
+    fields: [{ key: 'fields', kind: 'keyvalue' }],
+    defaults: { fields: [{ key: '', value: '' }] },
+  },
+  {
+    type: 'data.random',
+    key: 'random',
+    category: 'data',
+    icon: Dices,
+    tone: 'bg-success/15 text-success',
+    outputs: ['main'],
+    fields: [{ key: 'fields', kind: 'random' }],
+    defaults: { fields: [{ key: 'email', kind: 'email', option: '' }] },
+  },
+  {
+    type: 'data.save',
+    key: 'save',
+    category: 'data',
+    icon: Database,
     tone: 'bg-success/15 text-success',
     outputs: ['main'],
     fields: [{ key: 'fields', kind: 'keyvalue' }],
@@ -346,6 +372,37 @@ export const NODE_DEFS: readonly NodeDef[] = [
       { key: 'timeout', kind: 'number', min: 1, max: 600 },
     ],
     defaults: { selector: '', state: 'visible', timeout: 30 },
+  },
+  {
+    type: 'browser.fill',
+    key: 'browserFill',
+    category: 'browser',
+    icon: TextCursorInput,
+    tone: 'bg-info/15 text-info',
+    outputs: ['main'],
+    permission: 'workflows.browser',
+    fields: [
+      { key: 'fields', kind: 'keyvalue', keyLabel: 'selector', keyPlaceholder: '#email' },
+      { key: 'submit', kind: 'text', placeholder: 'button[type=submit]' },
+      { key: 'delay_ms', kind: 'number', min: 0, max: 1000 },
+      { key: 'timeout', kind: 'number', min: 1, max: 300 },
+    ],
+    defaults: { fields: [{ key: '', value: '' }], submit: '', delay_ms: 0, timeout: 30 },
+  },
+  {
+    type: 'browser.check',
+    key: 'browserCheck',
+    category: 'browser',
+    icon: ListChecks,
+    tone: 'bg-warning/15 text-warning',
+    outputs: ['success', 'failure'],
+    permission: 'workflows.browser',
+    fields: [
+      { key: 'success', kind: 'text', placeholder: 'text=Thành công, .alert-success' },
+      { key: 'failure', kind: 'text', placeholder: '.alert-danger, text=Lỗi' },
+      { key: 'timeout', kind: 'number', min: 1, max: 600 },
+    ],
+    defaults: { success: '', failure: '', timeout: 30 },
   },
   {
     type: 'browser.extract',

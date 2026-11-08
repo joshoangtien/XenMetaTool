@@ -1,5 +1,5 @@
 import { api, ApiError, apiFetch } from '@/core/api'
-import type { Run, RunDetail, RunOptions, Workflow, WorkflowBody, WorkflowSummary } from './types'
+import type { RecordsPage, Run, RunDetail, RunOptions, Workflow, WorkflowBody, WorkflowSummary } from './types'
 
 const enc = encodeURIComponent
 
@@ -25,6 +25,13 @@ export const workflowsApi = {
     if (!res.ok) throw new ApiError(res.status, res.statusText)
     return URL.createObjectURL(await res.blob())
   },
+  records: (id: string) => api<RecordsPage>(`/workflows/${enc(id)}/records?limit=500`),
+  exportRecords: async (id: string) => {
+    const res = await apiFetch(`/workflows/${enc(id)}/records.csv`, { timeoutMs: 120_000 })
+    if (!res.ok) throw new ApiError(res.status, res.statusText)
+    return res.blob()
+  },
+  clearRecords: (id: string) => api<{ deleted: number }>(`/workflows/${enc(id)}/records`, { method: 'DELETE' }),
   /** for choosing an account profile; fails quietly without accounts.read */
   accounts: () => api<{ id: string; email: string; platform: string }[]>('/accounts'),
   /** for the Account action node; fails quietly when the accounts module is off */
@@ -39,4 +46,5 @@ export const workflowKeys = {
   run: (runId: string) => [...workflowKeys.all, 'run', runId] as const,
   platforms: () => [...workflowKeys.all, 'platforms'] as const,
   accounts: () => [...workflowKeys.all, 'accounts'] as const,
+  records: (id: string) => [...workflowKeys.all, 'records', id] as const,
 }

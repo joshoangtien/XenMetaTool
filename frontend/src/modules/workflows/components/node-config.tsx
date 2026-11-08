@@ -23,7 +23,19 @@ const textareaClass =
 
 const asText = (v: unknown) => (v === undefined || v === null ? '' : typeof v === 'string' ? v : JSON.stringify(v))
 
-function KeyValueEditor({ id, value, onChange }: { id: string; value: KV[]; onChange: (v: KV[]) => void }) {
+function KeyValueEditor({
+  id,
+  value,
+  onChange,
+  keyLabel = 'key',
+  keyPlaceholder,
+}: {
+  id: string
+  value: KV[]
+  onChange: (v: KV[]) => void
+  keyLabel?: 'key' | 'selector'
+  keyPlaceholder?: string
+}) {
   const { t } = useTranslation()
   const rows = value.length ? value : []
   const set = (i: number, patch: Partial<KV>) => onChange(rows.map((r, j) => (j === i ? { ...r, ...patch } : r)))
@@ -31,7 +43,7 @@ function KeyValueEditor({ id, value, onChange }: { id: string; value: KV[]; onCh
     <div className="space-y-1.5" id={id}>
       {rows.map((r, i) => (
         <div key={i} className="flex gap-1.5">
-          <Input className="h-8 w-[38%] font-mono text-xs" placeholder={t('workflows.config.key')} value={r.key} onChange={(e) => set(i, { key: e.target.value })} aria-label={t('workflows.config.key')} />
+          <Input className="h-8 w-[38%] font-mono text-xs" placeholder={keyPlaceholder ?? t(`workflows.config.${keyLabel}`)} value={r.key} onChange={(e) => set(i, { key: e.target.value })} aria-label={t(`workflows.config.${keyLabel}`)} />
           <Input className="h-8 flex-1 font-mono text-xs" placeholder={t('workflows.config.value')} value={asText(r.value)} onChange={(e) => set(i, { value: e.target.value })} aria-label={t('workflows.config.value')} />
           <Button size="icon-sm" variant="ghost" onClick={() => onChange(rows.filter((_, j) => j !== i))} aria-label={t('workflows.config.removeRow')}>
             <X />
@@ -44,6 +56,55 @@ function KeyValueEditor({ id, value, onChange }: { id: string; value: KV[]; onCh
     </div>
   )
 }
+
+type RandomRow = { key: string; kind: string; option: string }
+
+function RandomEditor({ id, value, onChange }: { id: string; value: RandomRow[]; onChange: (v: RandomRow[]) => void }) {
+  const { t } = useTranslation()
+  const set = (i: number, patch: Partial<RandomRow>) => onChange(value.map((r, j) => (j === i ? { ...r, ...patch } : r)))
+  return (
+    <div className="space-y-2" id={id}>
+      {value.map((r, i) => (
+        <div key={i} className="space-y-1.5 rounded-lg border p-2">
+          <div className="flex gap-1.5">
+            <Input className="h-8 flex-1 font-mono text-xs" placeholder={t('workflows.config.key')} value={r.key} onChange={(e) => set(i, { key: e.target.value })} aria-label={t('workflows.config.key')} />
+            <Select value={r.kind} onValueChange={(kind) => set(i, { kind, option: '' })}>
+              <SelectTrigger size="sm" className="w-[130px] text-xs" aria-label={t('workflows.fields.kind')}>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {RANDOM_KINDS.map((k) => (
+                  <SelectItem key={k} value={k} className="text-xs">
+                    {t(`workflows.random.${k}`)}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Button size="icon-sm" variant="ghost" onClick={() => onChange(value.filter((_, j) => j !== i))} aria-label={t('workflows.config.removeRow')}>
+              <X />
+            </Button>
+          </div>
+          {RANDOM_OPTION.has(r.kind) && (
+            <Input
+              className="h-8 font-mono text-xs"
+              value={r.option ?? ''}
+              onChange={(e) => set(i, { option: e.target.value })}
+              placeholder={t(`workflows.randomOption.${r.kind}` as 'workflows.randomOption.text')}
+              aria-label={t(`workflows.randomOption.${r.kind}` as 'workflows.randomOption.text')}
+            />
+          )}
+        </div>
+      ))}
+      <Button size="sm" variant="outline" className="h-7 text-xs" onClick={() => onChange([...value, { key: '', kind: 'text', option: '' }])}>
+        <Plus /> {t('workflows.config.addRow')}
+      </Button>
+      <p className="text-[11px] leading-snug text-muted-foreground">{t('workflows.hints.random', { ref: '{{ nodes.random_1.email }}' })}</p>
+    </div>
+  )
+}
+
+const RANDOM_KINDS = ['text', 'number', 'email', 'username', 'name', 'phone', 'password', 'uuid', 'date', 'pick'] as const
+const RANDOM_OPTION = new Set(['text', 'number', 'email', 'username', 'password', 'pick'])
 
 function Field({ field, node, onParam }: { field: FieldDef; node: WfNode; onParam: (key: string, value: unknown) => void }) {
   const { t, i18n } = useTranslation()
@@ -91,7 +152,18 @@ function Field({ field, node, onParam }: { field: FieldDef; node: WfNode; onPara
       control = <Switch id={id} checked={(value ?? nodeDef(node.type)?.defaults[field.key]) === true} onCheckedChange={(v) => onParam(field.key, v)} />
       break
     case 'keyvalue':
-      control = <KeyValueEditor id={id} value={Array.isArray(value) ? (value as KV[]) : []} onChange={(v) => onParam(field.key, v)} />
+      control = (
+        <KeyValueEditor
+          id={id}
+          value={Array.isArray(value) ? (value as KV[]) : []}
+          onChange={(v) => onParam(field.key, v)}
+          keyLabel={field.keyLabel}
+          keyPlaceholder={field.keyPlaceholder}
+        />
+      )
+      break
+    case 'random':
+      control = <RandomEditor id={id} value={Array.isArray(value) ? (value as RandomRow[]) : []} onChange={(v) => onParam(field.key, v)} />
       break
     case 'select': {
       // an option may store something else than its name (shown/hidden → false/true)
