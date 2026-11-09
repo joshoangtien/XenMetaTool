@@ -222,16 +222,14 @@ function Canvas({ workflow, onBack }: { workflow: Workflow; onBack: () => void }
     const move = (e: PointerEvent) =>
       setDrag((d) => (d ? { ...d, x: e.clientX, y: e.clientY, moved: d.moved || Math.hypot(e.clientX - d.ox, e.clientY - d.oy) > 5 } : d))
     const up = (e: PointerEvent) => {
-      setDrag((d) => {
-        if (d) {
-          const r = canvasRef.current?.getBoundingClientRect()
-          const inside = !!r && e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom
-          const moved = d.moved || Math.hypot(e.clientX - d.ox, e.clientY - d.oy) > 5
-          if (moved && inside) add(d.type, flow.screenToFlowPosition({ x: e.clientX, y: e.clientY }))
-          else if (!moved) add(d.type) // a plain click: chain after the selected node
-        }
-        return null
-      })
+      // `drag` is from this effect's closure (the effect re-runs on every move), so it's current.
+      // Do the add here, not inside a setDrag updater — React would double-invoke it in StrictMode and add twice.
+      const r = canvasRef.current?.getBoundingClientRect()
+      const inside = !!r && e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom
+      const moved = drag.moved || Math.hypot(e.clientX - drag.ox, e.clientY - drag.oy) > 5
+      if (moved && inside) add(drag.type, flow.screenToFlowPosition({ x: e.clientX, y: e.clientY }))
+      else if (!moved) add(drag.type) // a plain click: chain after the selected node
+      setDrag(null)
     }
     window.addEventListener('pointermove', move)
     window.addEventListener('pointerup', up)
