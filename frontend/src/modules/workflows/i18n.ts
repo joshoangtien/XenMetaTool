@@ -46,6 +46,7 @@ const vi = {
     noTrigger: 'Workflow cần một trigger (bước bắt đầu)',
     manyTriggers: 'Mỗi workflow chỉ có một trigger',
     unknownType: 'Có bước thuộc loại không còn hỗ trợ',
+    duplicateId: "Có hai bước trùng id '{{id}}'. Xoá bớt một bước (chuột phải → Xoá) rồi lưu lại.",
   },
   runDialog: {
     title: 'Chạy workflow',
@@ -323,6 +324,7 @@ const en: WorkflowsMessages = {
     noTrigger: 'A workflow needs a trigger (its first step)',
     manyTriggers: 'A workflow has only one trigger',
     unknownType: 'A step uses a type that is no longer available',
+    duplicateId: "Two steps share the id '{{id}}'. Delete one (right-click → Delete) and save again.",
   },
   runDialog: {
     title: 'Run workflow',
@@ -598,6 +600,7 @@ const zh: WorkflowsMessages = {
     noTrigger: '工作流需要一个触发器（第一步）',
     manyTriggers: '每个工作流只能有一个触发器',
     unknownType: '有步骤使用了已不可用的类型',
+    duplicateId: "有两个步骤 id 相同：'{{id}}'。删除其中一个（右键 → 删除）后重新保存。",
   },
   runDialog: {
     title: '运行工作流',

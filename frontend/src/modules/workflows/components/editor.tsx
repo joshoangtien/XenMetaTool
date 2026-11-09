@@ -77,6 +77,11 @@ function Canvas({ workflow, onBack }: { workflow: Workflow; onBack: () => void }
   const [menu, setMenu] = useState<{ x: number; y: number; kind: 'node' | 'edge'; id: string } | null>(null)
   const canvasRef = useRef<HTMLDivElement>(null)
   const [drag, setDrag] = useState<{ type: string; ox: number; oy: number; x: number; y: number; moved: boolean } | null>(null)
+  // always the latest nodes, so a new id is never computed from a stale snapshot (would collide)
+  const rfNodesRef = useRef(rfNodes)
+  useEffect(() => {
+    rfNodesRef.current = rfNodes
+  }, [rfNodes])
 
   const nodes = useMemo(() => fromFlow(rfNodes), [rfNodes])
   const edges = useMemo(() => fromFlowEdges(rfEdges), [rfEdges])
@@ -125,9 +130,10 @@ function Canvas({ workflow, onBack }: { workflow: Workflow; onBack: () => void }
   }
 
   const duplicateNode = (id: string) => {
-    const src = rfNodes.find((n) => n.id === id)
+    const src = rfNodesRef.current.find((n) => n.id === id)
     if (!src || isTrigger(src.data.node.type)) return // only one trigger per workflow
-    const copy = newNode(src.data.node.type, src.data.node.name, nodes, freeSpot({ x: src.position.x + 40, y: src.position.y + 60 }, nodes))
+    const live = fromFlow(rfNodesRef.current)
+    const copy = newNode(src.data.node.type, src.data.node.name, live, freeSpot({ x: src.position.x + 40, y: src.position.y + 60 }, live))
     copy.params = structuredClone(src.data.node.params)
     copy.onError = src.data.node.onError
     setRfNodes((ns) => [...ns.map((n) => ({ ...n, selected: false })), { ...toFlowNode(copy), selected: true }])
@@ -191,9 +197,10 @@ function Canvas({ workflow, onBack }: { workflow: Workflow; onBack: () => void }
 
   const add = (type: string, position?: { x: number; y: number }) => {
     const label = t(`workflows.nodes.${nodeDef(type)!.key}.label` as 'workflows.nodes.log.label')
-    const from = selected ? rfNodes.find((n) => n.id === selected) : undefined
+    const from = selected ? rfNodesRef.current.find((n) => n.id === selected) : undefined
     const at = position ?? (from ? { x: from.position.x + 280, y: from.position.y } : flow.screenToFlowPosition({ x: window.innerWidth / 2, y: window.innerHeight / 2 }))
-    const node = newNode(type, '', nodes, position ? at : freeSpot(at, nodes))
+    const live = fromFlow(rfNodesRef.current)
+    const node = newNode(type, '', live, position ? at : freeSpot(at, live))
     setRfNodes((ns) => [...ns.map((n) => ({ ...n, selected: false })), { ...toFlowNode(node), selected: true }])
     // clicking a palette item with a node selected chains the new one after it, like n8n's "+"
     const out = from && !position ? (nodeDef(from.data.node.type)?.outputs[0] ?? null) : null
@@ -237,6 +244,12 @@ function Canvas({ workflow, onBack }: { workflow: Workflow; onBack: () => void }
   // ---- save / run ----
 
   const save = async () => {
+    const ids = nodes.map((n) => n.id)
+    const dup = ids.find((id, i) => ids.indexOf(id) !== i)
+    if (dup) {
+      toast.error(t('workflows.issues.duplicateId', { id: dup }))
+      return null
+    }
     const issues = graphIssues(nodes)
     if (issues.length) {
       toast.error(t(`workflows.issues.${issues[0]}`))
