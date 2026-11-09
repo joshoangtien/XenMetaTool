@@ -1,4 +1,4 @@
-import { useState, type DragEvent } from 'react'
+import { useState, type PointerEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Search } from 'lucide-react'
 import { useCan } from '@/core/auth'
@@ -6,9 +6,8 @@ import { Input } from '@/shared/components/ui/input'
 import { cn } from '@/shared/lib/utils'
 import { CATEGORIES, NODE_DEFS, type NodeDef } from '../nodes'
 
-export const DRAG_TYPE = 'application/x-xenmeta-node'
-
-export function Palette({ hasTrigger, onAdd }: { hasTrigger: boolean; onAdd: (type: string) => void }) {
+/** Pointer-based drag (not HTML5 drag-and-drop, which Tauri's webview blocks): the editor tracks the move. */
+export function Palette({ hasTrigger, onStartDrag }: { hasTrigger: boolean; onStartDrag: (type: string, e: PointerEvent) => void }) {
   const { t } = useTranslation()
   const can = useCan()
   const [q, setQ] = useState('')
@@ -16,12 +15,6 @@ export function Palette({ hasTrigger, onAdd }: { hasTrigger: boolean; onAdd: (ty
   const desc = (d: NodeDef) => t(`workflows.nodes.${d.key}.desc` as 'workflows.nodes.log.desc')
   const needle = q.trim().toLowerCase()
   const visible = NODE_DEFS.filter((d) => !needle || `${label(d)} ${desc(d)} ${d.type}`.toLowerCase().includes(needle))
-
-  const onDragStart = (e: DragEvent, type: string) => {
-    e.dataTransfer.setData(DRAG_TYPE, type)
-    e.dataTransfer.setData('text/plain', type) // fallback for webviews that drop the custom MIME type
-    e.dataTransfer.effectAllowed = 'copy'
-  }
 
   return (
     <div className="flex min-h-0 flex-col gap-3">
@@ -44,13 +37,11 @@ export function Palette({ hasTrigger, onAdd }: { hasTrigger: boolean; onAdd: (ty
                     <button
                       key={d.type}
                       type="button"
-                      draggable={!blocked}
-                      onDragStart={(e) => onDragStart(e, d.type)}
-                      onClick={() => !blocked && onAdd(d.type)}
+                      onPointerDown={(e) => !blocked && e.button === 0 && onStartDrag(d.type, e)}
                       disabled={blocked}
                       title={blocked && d.category === 'trigger' ? t('workflows.palette.oneTrigger') : desc(d)}
                       className={cn(
-                        'flex w-full items-center gap-2 rounded-lg border border-transparent p-1.5 text-left transition-colors',
+                        'flex w-full touch-none items-center gap-2 rounded-lg border border-transparent p-1.5 text-left transition-colors select-none',
                         blocked ? 'cursor-not-allowed opacity-45' : 'cursor-grab hover:border-border hover:bg-muted/60 active:cursor-grabbing',
                       )}
                     >

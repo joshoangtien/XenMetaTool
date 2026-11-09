@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type MouseEvent as ReactMouseEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import {
   addEdge,
   applyEdgeChanges,
@@ -40,7 +40,7 @@ import { isTrigger, NODE_DEFS, nodeDef } from '../nodes'
 import type { RunOptions, WfEdge, WfNode, Workflow, WorkflowBody } from '../types'
 import { FlowNodeCard, type FlowNode } from './flow-node'
 import { NodeConfig } from './node-config'
-import { DRAG_TYPE, Palette } from './palette'
+import { Palette } from './palette'
 import { RunConsole } from './run-console'
 import { RunDialog } from './run-dialog'
 import { RecordsPanel } from './records-panel'
@@ -75,6 +75,8 @@ function Canvas({ workflow, onBack }: { workflow: Workflow; onBack: () => void }
   const [runOpen, setRunOpen] = useState(false)
   const [consoleOpen, setConsoleOpen] = useState(false)
   const [menu, setMenu] = useState<{ x: number; y: number; kind: 'node' | 'edge'; id: string } | null>(null)
+  const canvasRef = useRef<HTMLDivElement>(null)
+  const [drag, setDrag] = useState<{ type: string; ox: number; oy: number; x: number; y: number; moved: boolean } | null>(null)
 
   const nodes = useMemo(() => fromFlow(rfNodes), [rfNodes])
   const edges = useMemo(() => fromFlowEdges(rfEdges), [rfEdges])
@@ -203,12 +205,34 @@ function Canvas({ workflow, onBack }: { workflow: Workflow; onBack: () => void }
     toast.success(t('workflows.added', { name: label }))
   }
 
-  const onDrop = (e: DragEvent) => {
-    e.preventDefault()
-    const type = e.dataTransfer.getData(DRAG_TYPE) || e.dataTransfer.getData('text/plain')
-    if (!type || !nodeDef(type)) return
-    add(type, flow.screenToFlowPosition({ x: e.clientX - 100, y: e.clientY - 28 }))
+  // pointer-based palette drag (HTML5 drag-and-drop is blocked in Tauri's webview)
+  const startPaletteDrag = (type: string, e: ReactPointerEvent) => {
+    if (!editable) return
+    setDrag({ type, ox: e.clientX, oy: e.clientY, x: e.clientX, y: e.clientY, moved: false })
   }
+  useEffect(() => {
+    if (!drag) return
+    const move = (e: PointerEvent) =>
+      setDrag((d) => (d ? { ...d, x: e.clientX, y: e.clientY, moved: d.moved || Math.hypot(e.clientX - d.ox, e.clientY - d.oy) > 5 } : d))
+    const up = (e: PointerEvent) => {
+      setDrag((d) => {
+        if (d) {
+          const r = canvasRef.current?.getBoundingClientRect()
+          const inside = !!r && e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom
+          const moved = d.moved || Math.hypot(e.clientX - d.ox, e.clientY - d.oy) > 5
+          if (moved && inside) add(d.type, flow.screenToFlowPosition({ x: e.clientX, y: e.clientY }))
+          else if (!moved) add(d.type) // a plain click: chain after the selected node
+        }
+        return null
+      })
+    }
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', up)
+    return () => {
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', up)
+    }
+  }, [drag, flow, editable]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // ---- save / run ----
 
@@ -334,12 +358,12 @@ function Canvas({ workflow, onBack }: { workflow: Workflow; onBack: () => void }
       <div className="grid grid-cols-1 gap-3 lg:h-[calc(100vh-11rem)] lg:min-h-[560px] lg:grid-cols-[220px_minmax(0,1fr)_320px]">
         {editable && (
           <Card className="hidden min-h-0 gap-0 rounded-2xl p-3 shadow-soft lg:flex">
-            <Palette hasTrigger={!!trigger} onAdd={(type) => add(type)} />
+            <Palette hasTrigger={!!trigger} onStartDrag={startPaletteDrag} />
           </Card>
         )}
 
         <Card className={cn('h-[70vh] min-h-[480px] gap-0 overflow-hidden rounded-2xl p-0 shadow-soft lg:h-auto', !editable && 'lg:col-span-2')}>
-          <div className="relative min-h-0 flex-1">
+          <div ref={canvasRef} className="relative min-h-0 flex-1">
           <ReactFlow
             nodes={shownNodes}
             edges={shownEdges}
@@ -354,11 +378,6 @@ function Canvas({ workflow, onBack }: { workflow: Workflow; onBack: () => void }
             reconnectRadius={20}
             onNodeContextMenu={openNodeMenu}
             onEdgeContextMenu={openEdgeMenu}
-            onDrop={onDrop}
-            onDragOver={(e) => {
-              e.preventDefault()
-              e.dataTransfer.dropEffect = 'copy'
-            }}
             onPaneClick={() => {
               setSelected(null)
               closeMenu()
@@ -460,6 +479,16 @@ function Canvas({ workflow, onBack }: { workflow: Workflow; onBack: () => void }
 
       {runOpen && (
         <RunDialog open={runOpen} onOpenChange={setRunOpen} trigger={trigger} saveFirst={dirty && editable} pending={actions.run.isPending} onRun={(o) => void startRun(o)} />
+      )}
+
+      {drag?.moved && (
+        <div className="pointer-events-none fixed z-50 flex -translate-x-1/2 -translate-y-1/2 items-center gap-2 rounded-lg border bg-card px-2 py-1.5 text-xs font-medium shadow-lg" style={{ left: drag.x, top: drag.y }}>
+          {(() => {
+            const Icon = nodeDef(drag.type)?.icon ?? Play
+            return <Icon className="size-3.5 text-primary" />
+          })()}
+          {t(`workflows.nodes.${nodeDef(drag.type)!.key}.label` as 'workflows.nodes.log.label')}
+        </div>
       )}
 
       {menu && (
