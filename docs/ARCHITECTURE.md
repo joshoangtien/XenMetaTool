@@ -150,6 +150,13 @@ app/        shell: providers, routes, layout (sidebar, header, command menu), re
 - Module khác chỉ được import qua public API `@/modules/<id>`, không bao giờ `@/modules/<id>/hooks`. Bên trong một module thì dùng đường dẫn tương đối (`./api`).
 - Không dùng `dangerouslySetInnerHTML`, `innerHTML`, `eval`, `javascript:`; không ghi secret vào `localStorage`.
 
+### Trình editor Workflows
+
+Canvas dùng React Flow (`modules/workflows/components/editor.tsx`). Tương tác chính:
+- **Thêm node:** kéo thả từ palette vào canvas (HTML5 drag, có fallback `text/plain` cho webview Tauri), hoặc bấm vào item palette để nối tiếp sau node đang chọn.
+- **Chuột phải node:** menu Nhân bản / Ngắt mọi kết nối / Xoá (`onNodeContextMenu`). Chuột phải mũi tên: Xoá mũi tên (`onEdgeContextMenu`).
+- **Nối lại mũi tên:** kéo đầu một cạnh sang node/handle khác (`onReconnect` + `reconnectEdge`); thả ra chỗ trống thì xoá cạnh (`onReconnectStart`/`onReconnectEnd`). Quy tắc chống vòng lặp (`isValidConnection`) vẫn áp dụng.
+
 ### Thêm module frontend
 
 1. Tạo `src/modules/<id>/` gồm `page.tsx`, `i18n.ts` (đủ 3 ngôn ngữ, cùng cấu trúc, có key `title`) và `index.ts`:

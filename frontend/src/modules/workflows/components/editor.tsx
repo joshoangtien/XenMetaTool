@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type DragEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type MouseEvent as ReactMouseEvent } from 'react'
 import {
   addEdge,
   applyEdgeChanges,
@@ -10,17 +10,19 @@ import {
   MiniMap,
   ReactFlow,
   ReactFlowProvider,
+  reconnectEdge,
   useReactFlow,
   type Connection,
   type Edge,
   type EdgeChange,
   type IsValidConnection,
+  type Node as RfNode,
   type NodeChange,
 } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
-import { ArrowLeft, Download, Loader2, Play, Save } from 'lucide-react'
+import { ArrowLeft, Copy, Download, Loader2, Play, Save, Scissors, Trash2, Unlink } from 'lucide-react'
 import { getBaseUrl } from '@/core/api'
 import { useCan } from '@/core/auth'
 import { saveFile } from '@/core/platform'
@@ -72,6 +74,7 @@ function Canvas({ workflow, onBack }: { workflow: Workflow; onBack: () => void }
   const [runId, setRunId] = useState<string | null>(null)
   const [runOpen, setRunOpen] = useState(false)
   const [consoleOpen, setConsoleOpen] = useState(false)
+  const [menu, setMenu] = useState<{ x: number; y: number; kind: 'node' | 'edge'; id: string } | null>(null)
 
   const nodes = useMemo(() => fromFlow(rfNodes), [rfNodes])
   const edges = useMemo(() => fromFlowEdges(rfEdges), [rfEdges])
@@ -119,6 +122,71 @@ function Canvas({ workflow, onBack }: { workflow: Workflow; onBack: () => void }
     setSelected(null)
   }
 
+  const duplicateNode = (id: string) => {
+    const src = rfNodes.find((n) => n.id === id)
+    if (!src || isTrigger(src.data.node.type)) return // only one trigger per workflow
+    const copy = newNode(src.data.node.type, src.data.node.name, nodes, freeSpot({ x: src.position.x + 40, y: src.position.y + 60 }, nodes))
+    copy.params = structuredClone(src.data.node.params)
+    copy.onError = src.data.node.onError
+    setRfNodes((ns) => [...ns.map((n) => ({ ...n, selected: false })), { ...toFlowNode(copy), selected: true }])
+    setSelected(copy.id)
+    setTab('node')
+  }
+
+  const disconnectNode = (id: string) => setRfEdges((es) => es.filter((e) => e.source !== id && e.target !== id))
+  const deleteEdge = (id: string) => setRfEdges((es) => es.filter((e) => e.id !== id))
+
+  // drag an arrow's end onto another node to re-route it; drop it on empty space to remove it
+  const reconnected = useRef(true)
+  const onReconnectStart = useCallback(() => {
+    reconnected.current = false
+  }, [])
+  const onReconnect = useCallback((oldEdge: Edge, conn: Connection) => {
+    reconnected.current = true
+    setRfEdges((es) => reconnectEdge(oldEdge, { ...conn, sourceHandle: conn.sourceHandle ?? 'main' }, es))
+  }, [])
+  const onReconnectEnd = useCallback((_: unknown, edge: Edge) => {
+    if (!reconnected.current) setRfEdges((es) => es.filter((e) => e.id !== edge.id))
+    reconnected.current = true
+  }, [])
+
+  const closeMenu = useCallback(() => setMenu(null), [])
+  useEffect(() => {
+    if (!menu) return
+    const close = () => setMenu(null)
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && close()
+    const id = window.setTimeout(() => {
+      window.addEventListener('click', close)
+      window.addEventListener('contextmenu', close)
+      window.addEventListener('scroll', close, true)
+      window.addEventListener('keydown', onKey)
+    }, 0)
+    return () => {
+      window.clearTimeout(id)
+      window.removeEventListener('click', close)
+      window.removeEventListener('contextmenu', close)
+      window.removeEventListener('scroll', close, true)
+      window.removeEventListener('keydown', onKey)
+    }
+  }, [menu])
+  const openNodeMenu = useCallback(
+    (e: ReactMouseEvent, node: RfNode) => {
+      if (!editable) return
+      e.preventDefault()
+      setSelected(node.id)
+      setMenu({ x: e.clientX, y: e.clientY, kind: 'node', id: node.id })
+    },
+    [editable],
+  )
+  const openEdgeMenu = useCallback(
+    (e: ReactMouseEvent, edge: Edge) => {
+      if (!editable) return
+      e.preventDefault()
+      setMenu({ x: e.clientX, y: e.clientY, kind: 'edge', id: edge.id })
+    },
+    [editable],
+  )
+
   const add = (type: string, position?: { x: number; y: number }) => {
     const label = t(`workflows.nodes.${nodeDef(type)!.key}.label` as 'workflows.nodes.log.label')
     const from = selected ? rfNodes.find((n) => n.id === selected) : undefined
@@ -137,7 +205,7 @@ function Canvas({ workflow, onBack }: { workflow: Workflow; onBack: () => void }
 
   const onDrop = (e: DragEvent) => {
     e.preventDefault()
-    const type = e.dataTransfer.getData(DRAG_TYPE)
+    const type = e.dataTransfer.getData(DRAG_TYPE) || e.dataTransfer.getData('text/plain')
     if (!type || !nodeDef(type)) return
     add(type, flow.screenToFlowPosition({ x: e.clientX - 100, y: e.clientY - 28 }))
   }
@@ -280,12 +348,26 @@ function Canvas({ workflow, onBack }: { workflow: Workflow; onBack: () => void }
             onEdgesChange={onEdgesChange}
             onConnect={onConnect}
             isValidConnection={isValidConnection}
+            onReconnect={onReconnect}
+            onReconnectStart={onReconnectStart}
+            onReconnectEnd={onReconnectEnd}
+            reconnectRadius={20}
+            onNodeContextMenu={openNodeMenu}
+            onEdgeContextMenu={openEdgeMenu}
             onDrop={onDrop}
             onDragOver={(e) => {
               e.preventDefault()
-              e.dataTransfer.dropEffect = 'move'
+              e.dataTransfer.dropEffect = 'copy'
             }}
-            onPaneClick={() => setSelected(null)}
+            onPaneClick={() => {
+              setSelected(null)
+              closeMenu()
+            }}
+            onPaneContextMenu={(e) => {
+              e.preventDefault()
+              closeMenu()
+            }}
+            onMoveStart={closeMenu}
             nodesDraggable={editable}
             nodesConnectable={editable}
             elementsSelectable
@@ -379,7 +461,40 @@ function Canvas({ workflow, onBack }: { workflow: Workflow; onBack: () => void }
       {runOpen && (
         <RunDialog open={runOpen} onOpenChange={setRunOpen} trigger={trigger} saveFirst={dirty && editable} pending={actions.run.isPending} onRun={(o) => void startRun(o)} />
       )}
+
+      {menu && (
+        <div className="fixed z-50 min-w-[180px] rounded-lg border bg-popover p-1 text-popover-foreground shadow-md" style={{ left: menu.x, top: menu.y }} role="menu">
+            {menu.kind === 'node' ? (
+              <>
+                {!isTrigger(nodes.find((n) => n.id === menu.id)?.type ?? '') && (
+                  <MenuItem icon={Copy} label={t('workflows.menu.duplicate')} onClick={() => (duplicateNode(menu.id), closeMenu())} />
+                )}
+                <MenuItem icon={Unlink} label={t('workflows.menu.disconnect')} onClick={() => (disconnectNode(menu.id), closeMenu())} />
+                <div className="my-1 h-px bg-border" />
+                <MenuItem icon={Trash2} label={t('workflows.menu.delete')} destructive onClick={() => (deleteNode(menu.id), closeMenu())} />
+              </>
+            ) : (
+              <MenuItem icon={Scissors} label={t('workflows.menu.deleteEdge')} destructive onClick={() => (deleteEdge(menu.id), closeMenu())} />
+            )}
+        </div>
+      )}
     </div>
+  )
+}
+
+function MenuItem({ icon: Icon, label, onClick, destructive }: { icon: typeof Copy; label: string; onClick: () => void; destructive?: boolean }) {
+  return (
+    <button
+      type="button"
+      role="menuitem"
+      onClick={onClick}
+      className={cn(
+        'flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm outline-none hover:bg-accent focus-visible:bg-accent',
+        destructive && 'text-destructive hover:bg-destructive/10',
+      )}
+    >
+      <Icon className="size-4" /> {label}
+    </button>
   )
 }
 

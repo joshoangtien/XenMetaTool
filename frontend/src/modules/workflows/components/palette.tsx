@@ -19,7 +19,8 @@ export function Palette({ hasTrigger, onAdd }: { hasTrigger: boolean; onAdd: (ty
 
   const onDragStart = (e: DragEvent, type: string) => {
     e.dataTransfer.setData(DRAG_TYPE, type)
-    e.dataTransfer.effectAllowed = 'move'
+    e.dataTransfer.setData('text/plain', type) // fallback for webviews that drop the custom MIME type
+    e.dataTransfer.effectAllowed = 'copy'
   }
 
   return (

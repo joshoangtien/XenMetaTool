@@ -115,7 +115,7 @@ const vi = {
   palette: {
     search: 'Tìm bước…',
     add: 'Thêm bước',
-    hint: 'Kéo thả vào canvas, hoặc bấm để thêm nối tiếp bước đang chọn.',
+    hint: 'Kéo thả vào canvas, hoặc bấm để thêm nối tiếp bước đang chọn. Chuột phải vào node để nhân bản/xoá. Kéo đầu mũi tên sang node khác để nối lại, thả ra chỗ trống để xoá.',
     oneTrigger: 'Workflow đã có trigger',
     trigger: 'Trigger',
     data: 'Hành động',
@@ -123,6 +123,7 @@ const vi = {
     app: 'Ứng dụng',
     browser: 'Trình duyệt',
   },
+  menu: { duplicate: 'Nhân bản node', disconnect: 'Ngắt mọi kết nối', delete: 'Xoá node', deleteEdge: 'Xoá mũi tên này' },
   outputs: { true: 'Đúng', false: 'Sai', error: 'Lỗi', item: 'Mỗi phần tử', done: 'Xong', success: 'Thành công', failure: 'Thất bại' },
   onError: {
     stop: 'Dừng cả workflow',
@@ -391,7 +392,7 @@ const en: WorkflowsMessages = {
   palette: {
     search: 'Search steps…',
     add: 'Add step',
-    hint: 'Drag onto the canvas, or click to add after the selected step.',
+    hint: 'Drag onto the canvas, or click to add after the selected step. Right-click a node to duplicate/delete. Drag an arrow end onto another node to re-route it, drop on empty space to remove it.',
     oneTrigger: 'The workflow already has a trigger',
     trigger: 'Triggers',
     data: 'Actions',
@@ -399,6 +400,7 @@ const en: WorkflowsMessages = {
     app: 'App',
     browser: 'Browser',
   },
+  menu: { duplicate: 'Duplicate node', disconnect: 'Disconnect all', delete: 'Delete node', deleteEdge: 'Delete this arrow' },
   outputs: { true: 'True', false: 'False', error: 'Error', item: 'Each item', done: 'Done', success: 'Success', failure: 'Failure' },
   onError: {
     stop: 'Stop the workflow',
@@ -665,7 +667,7 @@ const zh: WorkflowsMessages = {
   palette: {
     search: '搜索步骤…',
     add: '添加步骤',
-    hint: '拖到画布上，或点击添加到所选步骤之后。',
+    hint: '拖到画布上，或点击添加到所选步骤之后。右键节点可复制/删除。拖动箭头端点到其他节点可重新连接，拖到空白处则删除。',
     oneTrigger: '工作流已有触发器',
     trigger: '触发器',
     data: '动作',
@@ -673,6 +675,7 @@ const zh: WorkflowsMessages = {
     app: '应用',
     browser: '浏览器',
   },
+  menu: { duplicate: '复制节点', disconnect: '断开所有连接', delete: '删除节点', deleteEdge: '删除此箭头' },
   outputs: { true: '真', false: '假', error: '错误', item: '每一项', done: '完成', success: '成功', failure: '失败' },
   onError: {
     stop: '停止整个工作流',
