@@ -7,6 +7,7 @@ const zh: CoreMessages = {
   },
   nav: {
     workspace: '工作区',
+    shop: '商店',
     system: '系统',
     collapse: '收起',
     expand: '展开',

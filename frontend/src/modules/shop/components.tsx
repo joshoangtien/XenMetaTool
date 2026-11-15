@@ -1,0 +1,323 @@
+/** Khối giao diện dùng chung cho các màn hình shop (đồng bộ với giao diện XenMeta). */
+import { useState, type ComponentProps, type ReactNode } from 'react'
+import { motion } from 'motion/react'
+import { useTranslation } from 'react-i18next'
+import { ChevronLeft, ChevronRight, type LucideIcon } from 'lucide-react'
+import { cn } from '@/shared/lib/utils'
+import { item } from '@/shared/components'
+import { Badge } from '@/shared/components/ui/badge'
+import { Button } from '@/shared/components/ui/button'
+import { Card } from '@/shared/components/ui/card'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/shared/components/ui/dialog'
+import { Skeleton } from '@/shared/components/ui/skeleton'
+import { TONE, type Tone } from './lib'
+
+const MotionCard = motion.create(Card)
+
+export function StatCard({
+  label,
+  value,
+  hint,
+  icon: Icon,
+  tone = 'bg-primary',
+  loading,
+  className,
+}: {
+  label: string
+  value: ReactNode
+  hint?: ReactNode
+  icon: LucideIcon
+  tone?: string
+  loading?: boolean
+  className?: string
+}) {
+  return (
+    <MotionCard
+      variants={item}
+      whileHover={{ y: -3 }}
+      transition={{ type: 'spring', stiffness: 400, damping: 28 }}
+      className={cn('group relative gap-0 overflow-hidden rounded-2xl p-5 shadow-soft', className)}
+    >
+      <div className={cn('absolute -top-10 -right-10 size-32 rounded-full opacity-0 blur-3xl transition-opacity duration-500 group-hover:opacity-30', tone)} />
+      <div className="flex items-center justify-between gap-3">
+        <span className="text-sm text-muted-foreground">{label}</span>
+        <div className={cn('grid size-9 shrink-0 place-items-center rounded-xl text-white shadow-md', tone)}>
+          <Icon className="size-4" />
+        </div>
+      </div>
+      {loading ? <Skeleton className="mt-4 h-9 w-24 rounded-lg" /> : <div className="mt-4 text-2xl font-semibold tracking-tight tabular-nums">{value}</div>}
+      {hint && !loading && <div className="mt-1 text-xs text-muted-foreground">{hint}</div>}
+    </MotionCard>
+  )
+}
+
+export function ToneBadge({ tone, children, className }: { tone: Tone; children: ReactNode; className?: string }) {
+  return (
+    <Badge variant="outline" className={cn('whitespace-nowrap', TONE[tone], className)}>
+      {children}
+    </Badge>
+  )
+}
+
+/** Thẻ có tiêu đề + phần thân; dùng cho các khối trong trang. */
+export function SectionCard({ title, actions, children, className, bodyClassName }: { title?: ReactNode; actions?: ReactNode; children: ReactNode; className?: string; bodyClassName?: string }) {
+  return (
+    <MotionCard variants={item} className={cn('gap-0 overflow-hidden rounded-2xl py-0 shadow-soft', className)}>
+      {(title || actions) && (
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3">
+          <div className="text-sm font-medium">{title}</div>
+          {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+        </div>
+      )}
+      <div className={cn('min-w-0', bodyClassName)}>{children}</div>
+    </MotionCard>
+  )
+}
+
+export function Pager({ page, pages, onPage }: { page: number; pages: number; onPage: (p: number) => void }) {
+  const { t } = useTranslation()
+  if (pages <= 1) return null
+  return (
+    <div className="flex items-center justify-end gap-2 border-t px-4 py-2 text-xs text-muted-foreground">
+      <span className="tabular-nums">{t('shop.common.page', { page, pages })}</span>
+      <Button size="icon" variant="ghost" className="size-8" disabled={page <= 1} onClick={() => onPage(page - 1)} aria-label={t('shop.common.prev')}>
+        <ChevronLeft />
+      </Button>
+      <Button size="icon" variant="ghost" className="size-8" disabled={page >= pages} onClick={() => onPage(page + 1)} aria-label={t('shop.common.next')}>
+        <ChevronRight />
+      </Button>
+    </div>
+  )
+}
+
+/**
+ * Panel chi tiết / form: header và footer cố định, chỉ phần thân cuộn.
+ * Footer chuẩn: [nút nguy hiểm] … [Đóng] [nút chính].
+ */
+export function Panel({
+  open,
+  onClose,
+  title,
+  description,
+  children,
+  footer,
+  wide,
+}: {
+  open: boolean
+  onClose: () => void
+  title: ReactNode
+  description?: ReactNode
+  children: ReactNode
+  footer?: ReactNode
+  wide?: boolean
+}) {
+  return (
+    <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className={cn('flex max-h-[calc(100dvh-2rem)] flex-col gap-0 overflow-hidden rounded-2xl p-0', wide ? 'sm:max-w-3xl' : 'sm:max-w-xl')}>
+        <DialogHeader className="shrink-0 border-b px-5 py-4 text-left">
+          <DialogTitle className="truncate pr-6">{title}</DialogTitle>
+          {description ? <DialogDescription>{description}</DialogDescription> : <DialogDescription className="sr-only">{title}</DialogDescription>}
+        </DialogHeader>
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-4">{children}</div>
+        {footer && <DialogFooter className="shrink-0 flex-row flex-wrap items-center gap-2 border-t px-5 py-3 sm:justify-end">{footer}</DialogFooter>}
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+/**
+ * Biểu đồ cột 1 chuỗi (SVG): cột mảnh bo đầu 4px bám đáy, khe 2px, lưới/trục mờ, tooltip khi rê chuột,
+ * bảng số liệu ẩn cho trình đọc màn hình. Không chú giải: tiêu đề thẻ đã gọi tên chuỗi.
+ */
+export function ColumnChart({
+  data,
+  format,
+  label,
+  height = 180,
+}: {
+  data: { label: string; value: number; tip?: string }[]
+  format: (n: number) => string
+  label: string
+  height?: number
+}) {
+  const [hover, setHover] = useState<number | null>(null)
+  const max = Math.max(1, ...data.map((d) => d.value))
+  const n = Math.max(1, data.length)
+  const W = 600
+  const H = height
+  const padB = 20
+  const plotH = H - padB - 8
+  const slot = W / n
+  const bw = Math.max(2, Math.min(28, slot - 2))
+  const ticks = [0.5, 1].map((f) => ({ y: 8 + plotH * (1 - f), v: max * f }))
+  const h = hover !== null ? data[hover] : null
+
+  return (
+    <div className="relative">
+      <svg viewBox={`0 0 ${W} ${H}`} className="block h-auto w-full" role="img" aria-label={label} onMouseLeave={() => setHover(null)}>
+        {ticks.map((tk) => (
+          <g key={tk.y}>
+            <line x1={0} x2={W} y1={tk.y} y2={tk.y} stroke="var(--border)" strokeDasharray="2 4" />
+            <text x={W} y={tk.y + 11} textAnchor="end" fontSize="10" fill="var(--muted-foreground)">
+              {format(tk.v)}
+            </text>
+          </g>
+        ))}
+        <line x1={0} x2={W} y1={8 + plotH} y2={8 + plotH} stroke="var(--border)" />
+        {data.map((d, i) => {
+          const bh = d.value > 0 ? Math.max(2, (d.value / max) * plotH) : 0
+          const x = i * slot + (slot - bw) / 2
+          const y = 8 + plotH - bh
+          const r = Math.min(4, bw / 2, bh)
+          return (
+            <g key={i} onMouseEnter={() => setHover(i)}>
+              <rect x={i * slot} y={0} width={slot} height={H} fill="transparent" />
+              {bh > 0 && (
+                <path
+                  d={`M${x},${8 + plotH} V${y + r} Q${x},${y} ${x + r},${y} H${x + bw - r} Q${x + bw},${y} ${x + bw},${y + r} V${8 + plotH} Z`}
+                  fill="var(--primary)"
+                  opacity={hover === null || hover === i ? 1 : 0.45}
+                />
+              )}
+              {(i === 0 || i === n - 1 || (n > 10 && i % Math.ceil(n / 6) === 0 && i < n - 3)) && (
+                <text
+                  x={i === 0 ? i * slot : i === n - 1 ? (i + 1) * slot : i * slot + slot / 2}
+                  y={H - 4}
+                  textAnchor={i === 0 ? 'start' : i === n - 1 ? 'end' : 'middle'}
+                  fontSize="10"
+                  fill="var(--muted-foreground)"
+                >
+                  {d.label}
+                </text>
+              )}
+            </g>
+          )
+        })}
+      </svg>
+      {h && (
+        <div
+          className="pointer-events-none absolute top-0 z-10 -translate-x-1/2 rounded-lg border bg-popover px-2.5 py-1.5 text-xs shadow-md"
+          style={{ left: `${(((hover ?? 0) + 0.5) / n) * 100}%` }}
+        >
+          <div className="text-muted-foreground">{h.tip ?? h.label}</div>
+          <div className="font-medium tabular-nums">{format(h.value)}</div>
+        </div>
+      )}
+      <table className="sr-only">
+        <caption>{label}</caption>
+        <tbody>
+          {data.map((d, i) => (
+            <tr key={i}>
+              <th>{d.label}</th>
+              <td>{format(d.value)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
+/** Danh sách thanh ngang (top sản phẩm…): nhãn + số bằng màu chữ, thanh màu primary. */
+export function BarList({ data, format }: { data: { label: string; value: number; tip?: string }[]; format: (n: number) => string }) {
+  const max = Math.max(1, ...data.map((d) => d.value))
+  return (
+    <ul className="space-y-3">
+      {data.map((d) => (
+        <li key={d.label} title={d.tip}>
+          <div className="mb-1 flex items-baseline justify-between gap-3 text-sm">
+            <span className="min-w-0 truncate">{d.label}</span>
+            <span className="shrink-0 font-medium tabular-nums">{format(d.value)}</span>
+          </div>
+          <div className="h-2 overflow-hidden rounded-full bg-muted">
+            <motion.div className="h-full rounded-full bg-primary" initial={{ width: 0 }} animate={{ width: `${(d.value / max) * 100}%` }} transition={{ duration: 0.6, ease: [0.16, 1, 0.3, 1] }} />
+          </div>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+/** Hàng cài đặt dạng công tắc (thay cho các nút bật/tắt rời). */
+export function SettingRow({ title, hint, control }: { title: ReactNode; hint?: ReactNode; control: ReactNode }) {
+  return (
+    <label className="flex cursor-pointer items-center justify-between gap-4 py-3">
+      <span className="min-w-0">
+        <span className="block text-sm font-medium">{title}</span>
+        {hint && <span className="mt-0.5 block text-xs text-muted-foreground">{hint}</span>}
+      </span>
+      <span className="shrink-0">{control}</span>
+    </label>
+  )
+}
+
+const textareaClass =
+  'w-full min-h-[96px] rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-xs outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:opacity-50 dark:bg-input/30'
+
+export function Textarea({ className, ...props }: ComponentProps<'textarea'>) {
+  return <textarea className={cn(textareaClass, className)} {...props} />
+}
+
+/** Ô nhập có nhãn (+ gợi ý) — dùng trong form của panel. */
+export function Field({ label, hint, children, className }: { label: ReactNode; hint?: ReactNode; children: ReactNode; className?: string }) {
+  return (
+    <div className={cn('grid gap-1.5', className)}>
+      <span className="text-sm font-medium">{label}</span>
+      {children}
+      {hint && <span className="text-xs text-muted-foreground">{hint}</span>}
+    </div>
+  )
+}
+
+/** Vùng kéo thả / bấm chọn file. */
+export function DropZone({
+  onFiles,
+  accept,
+  multiple,
+  title,
+  hint,
+  disabled,
+}: {
+  onFiles: (files: File[]) => void
+  accept?: string
+  multiple?: boolean
+  title: ReactNode
+  hint?: ReactNode
+  disabled?: boolean
+}) {
+  const [over, setOver] = useState(false)
+  return (
+    <label
+      className={cn(
+        'flex cursor-pointer flex-col items-center justify-center gap-1 rounded-xl border-2 border-dashed px-4 py-6 text-center text-sm transition-colors',
+        over ? 'border-primary bg-primary/5' : 'border-border hover:bg-muted/50',
+        disabled && 'pointer-events-none opacity-60',
+      )}
+      onDragOver={(e) => {
+        e.preventDefault()
+        setOver(true)
+      }}
+      onDragLeave={() => setOver(false)}
+      onDrop={(e) => {
+        e.preventDefault()
+        setOver(false)
+        const files = [...e.dataTransfer.files]
+        if (files.length) onFiles(multiple ? files : files.slice(0, 1))
+      }}
+    >
+      <input
+        type="file"
+        hidden
+        accept={accept}
+        multiple={multiple}
+        onChange={(e) => {
+          const files = [...(e.target.files ?? [])]
+          e.target.value = ''
+          if (files.length) onFiles(files)
+        }}
+      />
+      <span className="font-medium">{title}</span>
+      {hint && <span className="text-xs text-muted-foreground">{hint}</span>}
+    </label>
+  )
+}

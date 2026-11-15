@@ -15,7 +15,8 @@ export class ApiError extends Error {
   }
 }
 
-export type RequestOptions = Omit<RequestInit, 'body'> & { json?: unknown; timeoutMs?: number; retryAuth?: boolean }
+/** `json` (serialised, Content-Type set) or a raw `body` (FormData upload: the browser sets the multipart boundary). */
+export type RequestOptions = Omit<RequestInit, 'body'> & { json?: unknown; body?: BodyInit; timeoutMs?: number; retryAuth?: boolean }
 
 /** Endpoints that work without a session (no bearer, no refresh-and-retry). */
 const PUBLIC_AUTH = new Set([
@@ -35,7 +36,7 @@ const isAuthPath = (path: string) => {
 
 /** Low-level fetch against `/api` with auth + timeout. On a 401 it refreshes the session once and retries. */
 export async function apiFetch(path: string, options: RequestOptions = {}): Promise<Response> {
-  const { json, timeoutMs, headers, signal, retryAuth = true, ...init } = options
+  const { json, body, timeoutMs, headers, signal, retryAuth = true, ...init } = options
   await initAuth()
   const h = new Headers(headers)
   const token = getAccessToken()
@@ -48,7 +49,7 @@ export async function apiFetch(path: string, options: RequestOptions = {}): Prom
   const res = await fetch(`${getBaseUrl()}/api${path}`, {
     ...init,
     headers: h,
-    body: json !== undefined ? JSON.stringify(json) : undefined,
+    body: json !== undefined ? JSON.stringify(json) : body,
     signal: signals.length ? AbortSignal.any(signals) : undefined,
     // only the auth endpoints need the refresh cookie; everything else is bearer-only
     credentials: path.startsWith('/auth/') ? 'include' : 'omit',

@@ -12,8 +12,11 @@ import { BackendStatus } from './backend-status'
 import { NotificationsMenu } from './notifications-menu'
 import { UserMenu } from './user-menu'
 
+/** Module của trang hiện tại: đường dẫn khớp dài nhất (/shop/catalog thắng /shop). */
 const findModule = (path: string) =>
-  modules.find((m) => m.path && (m.path === '/' ? path === '/' : path.startsWith(m.path))) ?? modules[0]
+  modules
+    .filter((m) => m.path && (m.path === '/' ? path === '/' : path === m.path || path.startsWith(`${m.path}/`)))
+    .sort((a, b) => (b.path?.length ?? 0) - (a.path?.length ?? 0))[0] ?? modules[0]
 
 export function Header({ onSearch }: { onSearch: () => void }) {
   const { t } = useTranslation()

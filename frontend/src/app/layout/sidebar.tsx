@@ -14,9 +14,14 @@ export function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle?
   const { t } = useTranslation()
   const { pathname } = useLocation()
   const items = navModules(useEnabledModules())
-  const navGroups = (['workspace', 'system'] as const satisfies NavGroup[])
+  const navGroups = (['workspace', 'shop', 'system'] as const satisfies NavGroup[])
     .map((key) => ({ key, items: items.filter((m) => m.nav.group === key) }))
     .filter((g) => g.items.length)
+  // mục đang mở = đường dẫn khớp dài nhất (/shop/catalog không làm sáng cả /shop)
+  const activePath = items
+    .map((m) => m.path)
+    .filter((to) => (to === '/' ? pathname === '/' : pathname === to || pathname.startsWith(`${to}/`)))
+    .sort((a, b) => b.length - a.length)[0]
 
   const fade = {
     initial: { opacity: 0, x: -6 },
@@ -59,7 +64,7 @@ export function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle?
                 // isActive is computed here and className stays a plain string: Radix's
                 // TooltipTrigger (asChild) merges className as a string, which breaks
                 // NavLink's function-style className and leaves the link unstyled.
-                const isActive = to === '/' ? pathname === '/' : pathname.startsWith(to)
+                const isActive = to === activePath
                 return (
                   // Always wrapped in a Tooltip (only enabled when collapsed) so the link
                   // never remounts when the sidebar is toggled.

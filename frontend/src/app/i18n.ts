@@ -8,6 +8,7 @@ import type { LicensesMessages } from '@/modules/licenses'
 import type { MailMessages } from '@/modules/mail'
 import type { ProfileMessages } from '@/modules/profile'
 import type { SettingsMessages } from '@/modules/settings'
+import type { ShopMessages, ShopScreenMessages } from '@/modules/shop'
 import type { TasksMessages } from '@/modules/tasks'
 import type { UsersMessages } from '@/modules/users'
 import type { WorkflowsMessages } from '@/modules/workflows'
@@ -23,6 +24,8 @@ type ModuleMessages = {
   mail: MailMessages
   profile: ProfileMessages
   settings: SettingsMessages
+  shop: ShopMessages
+  shopCatalog: ShopScreenMessages
   tasks: TasksMessages
   users: UsersMessages
   workflows: WorkflowsMessages

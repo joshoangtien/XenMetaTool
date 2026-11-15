@@ -5,6 +5,7 @@ const vi = {
   },
   nav: {
     workspace: 'Không gian làm việc',
+    shop: 'Shop bán hàng',
     system: 'Hệ thống',
     collapse: 'Thu gọn',
     expand: 'Mở rộng',

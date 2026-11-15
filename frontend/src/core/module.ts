@@ -2,7 +2,7 @@ import type { ComponentType, LazyExoticComponent } from 'react'
 import type { LucideIcon } from 'lucide-react'
 import type { Localized } from '@/core/i18n'
 
-export type NavGroup = 'workspace' | 'system'
+export type NavGroup = 'workspace' | 'shop' | 'system'
 
 export type ModuleCommand = {
   id: string

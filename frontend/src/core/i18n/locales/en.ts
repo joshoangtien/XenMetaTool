@@ -7,6 +7,7 @@ const en: CoreMessages = {
   },
   nav: {
     workspace: 'Workspace',
+    shop: 'Shop',
     system: 'System',
     collapse: 'Collapse',
     expand: 'Expand',
