@@ -1,5 +1,5 @@
 /** Khối giao diện dùng chung cho các màn hình shop (đồng bộ với giao diện XenMeta). */
-import { useState, type ComponentProps, type ReactNode } from 'react'
+import { useCallback, useState, type ComponentProps, type ReactNode } from 'react'
 import { motion } from 'motion/react'
 import { useTranslation } from 'react-i18next'
 import { ChevronLeft, ChevronRight, Search, type LucideIcon } from 'lucide-react'
@@ -143,29 +143,37 @@ export function ColumnChart({
   height?: number
 }) {
   const [hover, setHover] = useState<number | null>(null)
+  const [W, setW] = useState(600)
+  // vẽ theo đúng bề ngang thật (px) để chữ/cột không phình to khi thẻ rộng
+  const measure = useCallback((el: HTMLDivElement | null) => {
+    if (!el) return
+    const ro = new ResizeObserver(([e]) => setW(Math.max(200, Math.round(e.contentRect.width))))
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
   const max = Math.max(1, ...data.map((d) => d.value))
   const n = Math.max(1, data.length)
-  const W = 600
   const H = height
   const padB = 20
+  const padR = 40 // chừa lề phải cho nhãn trục, không đè lên cột
   const plotH = H - padB - 8
-  const slot = W / n
-  const bw = Math.max(2, Math.min(28, slot - 2))
+  const slot = (W - padR) / n
+  const bw = Math.max(2, Math.min(24, slot - 2))
   const ticks = [0.5, 1].map((f) => ({ y: 8 + plotH * (1 - f), v: max * f }))
   const h = hover !== null ? data[hover] : null
 
   return (
-    <div className="relative">
-      <svg viewBox={`0 0 ${W} ${H}`} className="block h-auto w-full" role="img" aria-label={label} onMouseLeave={() => setHover(null)}>
+    <div className="relative" ref={measure}>
+      <svg viewBox={`0 0 ${W} ${H}`} width={W} height={H} className="block max-w-full" role="img" aria-label={label} onMouseLeave={() => setHover(null)}>
         {ticks.map((tk) => (
           <g key={tk.y}>
-            <line x1={0} x2={W} y1={tk.y} y2={tk.y} stroke="var(--border)" strokeDasharray="2 4" />
-            <text x={W} y={tk.y + 11} textAnchor="end" fontSize="10" fill="var(--muted-foreground)">
+            <line x1={0} x2={W - padR} y1={tk.y} y2={tk.y} stroke="var(--border)" strokeDasharray="2 4" />
+             <text x={W} y={tk.y + 4} textAnchor="end" fontSize="10" fill="var(--muted-foreground)">
               {format(tk.v)}
             </text>
           </g>
         ))}
-        <line x1={0} x2={W} y1={8 + plotH} y2={8 + plotH} stroke="var(--border)" />
+        <line x1={0} x2={W - padR} y1={8 + plotH} y2={8 + plotH} stroke="var(--border)" />
         {data.map((d, i) => {
           const bh = d.value > 0 ? Math.max(2, (d.value / max) * plotH) : 0
           const x = i * slot + (slot - bw) / 2
@@ -199,7 +207,7 @@ export function ColumnChart({
       {h && (
         <div
           className="pointer-events-none absolute top-0 z-10 -translate-x-1/2 rounded-lg border bg-popover px-2.5 py-1.5 text-xs shadow-md"
-          style={{ left: `${(((hover ?? 0) + 0.5) / n) * 100}%` }}
+          style={{ left: ((hover ?? 0) + 0.5) * slot }}
         >
           <div className="text-muted-foreground">{h.tip ?? h.label}</div>
           <div className="font-medium tabular-nums">{format(h.value)}</div>
@@ -263,7 +271,7 @@ export function Textarea({ className, ...props }: ComponentProps<'textarea'>) {
 /** Ô nhập có nhãn (+ gợi ý) — dùng trong form của panel. */
 export function Field({ label, hint, children, className }: { label: ReactNode; hint?: ReactNode; children: ReactNode; className?: string }) {
   return (
-    <div className={cn('grid gap-1.5', className)}>
+    <div className={cn('grid min-w-0 content-start gap-1.5 [&>*]:min-w-0', className)}>
       <span className="text-sm font-medium">{label}</span>
       {children}
       {hint && <span className="text-xs text-muted-foreground">{hint}</span>}

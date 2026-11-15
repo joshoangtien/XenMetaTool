@@ -122,7 +122,7 @@ export type Dashboard = {
   live_events: ShopEvent[]
 }
 
-export type Coupon = { id: number; code: string; percent: number; max_uses: number; used_count: number; expires_at: string | null; is_active: boolean; owner_user_id: number | null }
+export type Coupon = { id: number; code: string; percent: number; max_uses: number | null; used_count: number; expires_at: string | null; is_active: boolean; owner_user_id: number | null }
 export type GamePrize = { id: number; label: string; amount: number; weight: number; is_active: boolean }
 export type GameState = {
   config: { enabled: boolean; spins_per_day: number; cost: number }
@@ -164,8 +164,8 @@ export type ClaimDetail = Claim & { order: OrderDetail; refunded_total: number; 
 export type CheckinConfig = { enabled: boolean; base: number; step: number; max_streak: number; require_deposit: boolean }
 export type ReferralConfig = { enabled: boolean; percent: number; basis: 'purchase' | 'topup'; window_days: number; min_amount: number; welcome_percent: number; welcome_days: number }
 export type Rewards = {
-  checkin: { config: CheckinConfig; stats: { today: number; week_checkins: number; week_paid: number; week_users: number; top_streaks_today: { user_id: number; full_name?: string; streak: number }[] } }
-  referral: { config: ReferralConfig; referred: number; paid_30d: number; top: { user_id: number; full_name?: string; referred: number; earned: number }[] }
+  checkin: { config: CheckinConfig; stats: { today: number; week_checkins: number; week_paid: number; week_users: number; top_streaks_today: { user_id: number; streak: number }[] } }
+  referral: { config: ReferralConfig; referred: number; paid_30d: number; top: { id: number; full_name: string; username: string | null; referrals: number; earned: number }[] }
 }
 export type Post = {
   id: number
