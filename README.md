@@ -204,7 +204,38 @@ CI (`.github/workflows/ci.yml`) chạy tất cả các bước trên, kiểm tra
 
 ---
 
-## 8. API
+## 8. Gộp với bot Telegram (đang thực hiện)
+
+Bot bán hàng Telegram (repo `telegram-bot`) đang được chuyển vào đây thành module **`shop`**
+(`backend/app/modules/shop/`), dùng chung một database và một chuỗi migration. Bảng của bot có tiền tố `shop_`
+(`shop_customers`, `shop_orders`, …) để không lẫn với bảng `user` của XenMetaTool.
+
+Trạng thái: **giai đoạn 1** xong (models, migration `0011`, công cụ chuyển dữ liệu). Bot cũ vẫn chạy độc lập cho tới
+bước chuyển chính thức.
+
+### Chuyển dữ liệu cũ vào database chung
+
+Chạy **trước** lần khởi động server đầu tiên, trên database Postgres mới tạo (`XENMETA_DATABASE_URL`):
+
+```bash
+cd backend
+# 1) dữ liệu app desktop (file SQLite) — chép bản sao, file gốc không bị sửa
+uv run python -m app.cli import-xenmeta --sqlite /path/to/xenmeta.db --dry-run
+uv run python -m app.cli import-xenmeta --sqlite /path/to/xenmeta.db
+# 2) dữ liệu bot Telegram — database bot được mở CHỈ ĐỌC
+uv run python -m app.cli import-shop --source postgresql://bot:pass@host:5432/bot --dry-run
+uv run python -m app.cli import-shop --source postgresql://bot:pass@host:5432/bot
+```
+
+- `--dry-run` chạy hết rồi rollback; bảng kết quả so số dòng từng bảng và tổng tiền (số dư, đơn, sổ cái, nạp).
+  Lệch bất kỳ chỗ nào thì tự rollback, không ghi gì.
+- Đích đã có dữ liệu thì từ chối (không bao giờ ghi đè). Danh mục mặc định do migration tạo được thay bằng bản của nguồn.
+- Bot phải ở migration mới nhất (`0011`) trước khi chuyển.
+- Dữ liệu mã hóa được chép nguyên: server phải dùng **đúng `secret.key` của app desktop** (`XENMETA_SECRET_KEY` hoặc
+  `XENMETA_SECRET_KEY_FILE`) và **đúng `STOCK_ENCRYPTION_KEY` của bot**.
+- Nên chạy thử trên bản sao trước: `pg_dump` database bot rồi `pg_restore` vào một database tạm, chuyển từ bản tạm.
+
+## 9. API
 
 Mọi route `/api/*` cần `Authorization: Bearer <access token>` (hoặc service token), trừ `/api/health` và các route đăng nhập công khai.
 

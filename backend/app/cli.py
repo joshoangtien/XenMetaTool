@@ -4,6 +4,10 @@ uv run python -m app.cli create-admin --email you@example.com
 uv run python -m app.cli reset-password --email you@example.com
 uv run python -m app.cli set-roles --email bob@example.com --roles admin
 uv run python -m app.cli generate-keys --plan pro --days 30 --count 5
+
+Gộp dữ liệu cũ vào database hiện tại (XENMETA_DATABASE_URL), chạy TRƯỚC lần khởi động server đầu tiên:
+uv run python -m app.cli import-xenmeta --sqlite /path/to/xenmeta.db [--dry-run]
+uv run python -m app.cli import-shop --source postgresql://bot:pass@host:5432/bot [--dry-run]
 """
 
 import argparse
@@ -53,11 +57,34 @@ def main(argv: list[str] | None = None) -> None:
     g.add_argument("--uses", type=int, default=1)
     g.add_argument("--count", type=int, default=1)
     g.add_argument("--note", default="")
+    ix = sub.add_parser("import-xenmeta", help="chép dữ liệu app desktop (file SQLite) vào database hiện tại")
+    ix.add_argument("--sqlite", required=True, help="đường dẫn xenmeta.db (chỉ đọc, file gốc không bị sửa)")
+    ix.add_argument("--dry-run", action="store_true", help="chạy thử rồi rollback, không ghi gì")
+    ish = sub.add_parser("import-shop", help="chép dữ liệu bot Telegram (repo telegram-bot) vào bảng shop_*")
+    ish.add_argument("--source", required=True, help="DATABASE_URL của bot (mở chỉ đọc)")
+    ish.add_argument("--dry-run", action="store_true", help="chạy thử rồi rollback, không ghi gì")
     args = ap.parse_args(argv)
 
     for m in load_modules():
         permissions.register(m.permissions, m.event_permissions)
     migrate()
+
+    if args.cmd in ("import-xenmeta", "import-shop"):
+        # Trước seed_roles: database đích phải còn trống
+        from app.db import get_engine
+        from app.db.transfer import TransferError, import_shop, import_xenmeta
+
+        try:
+            if args.cmd == "import-xenmeta":
+                report = import_xenmeta(args.sqlite, get_engine(), dry_run=args.dry_run)
+            else:
+                report = import_shop(args.source, get_engine(), dry_run=args.dry_run)
+        except TransferError as e:
+            sys.exit(f"Lỗi: {e}")
+        print("\n".join(report.lines()))
+        if not report.ok:
+            sys.exit(1)
+        return
 
     with session_scope() as s:
         service.seed_roles(s)
