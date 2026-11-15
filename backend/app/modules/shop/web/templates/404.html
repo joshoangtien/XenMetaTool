@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>404 · Không tìm thấy</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=JetBrains+Mono:wght@600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    color-scheme: dark;
+    --bg: #07080b; --text: #f3f2ee; --muted: #9a998f; --accent: #d4ff3a; --ink: #0a0a0c;
+    --line: rgba(255, 255, 255, 0.14); --glass: rgba(255, 255, 255, 0.055);
+    --g1: #6d5dfc; --g2: #00c2a8; --g3: #ff5d8f;
+    --font: "Space Grotesk", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  @media (prefers-contrast: more) {
+    :root { --bg: #000; --text: #fff; --muted: #fff; --accent: #ffe600; --line: #fff; --glass: #000; }
+    .blob { display: none; }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    background: var(--bg); color: var(--text); font-family: var(--font);
+    display: grid; place-items: center; padding: 24px; overflow: hidden; -webkit-font-smoothing: antialiased;
+  }
+  .blob { position: fixed; border-radius: 50%; filter: blur(90px); opacity: .3; mix-blend-mode: screen;
+    animation: drift 24s ease-in-out infinite alternate; pointer-events: none; }
+  .b1 { width: 44vmax; height: 44vmax; background: var(--g1); top: -16vmax; left: -12vmax; }
+  .b2 { width: 40vmax; height: 40vmax; background: var(--g2); bottom: -18vmax; right: -12vmax; animation-delay: -8s; }
+  .b3 { width: 26vmax; height: 26vmax; background: var(--g3); top: 40%; left: 55%; opacity: .16; animation-delay: -15s; }
+  @keyframes drift { to { transform: translate3d(6vmax, 5vmax, 0) scale(1.12); } }
+  main { position: relative; width: min(640px, 100%); text-align: left; }
+  .eyebrow { font: 600 .78rem var(--mono); letter-spacing: .2em; text-transform: uppercase; color: var(--muted); margin: 0 0 10px; }
+  .code {
+    margin: 0; font-weight: 700; line-height: .8; letter-spacing: -.07em;
+    font-size: clamp(8rem, 34vw, 15rem); position: relative; display: inline-block;
+    animation: float 6s ease-in-out infinite;
+  }
+  .code::before, .code::after {
+    content: "404"; position: absolute; inset: 0; pointer-events: none; mix-blend-mode: screen; opacity: .75;
+  }
+  .code::before { color: var(--g2); transform: translate(-4px, 2px); animation: glitch 3.2s steps(1) infinite; }
+  .code::after { color: var(--g3); transform: translate(4px, -2px); animation: glitch 2.6s steps(1) infinite reverse; }
+  @keyframes float { 50% { transform: translateY(-10px) rotate(-1deg); } }
+  @keyframes glitch {
+    0%, 86%, 100% { clip-path: inset(0 0 0 0); }
+    88% { clip-path: inset(18% 0 58% 0); transform: translate(-8px, 0); }
+    92% { clip-path: inset(62% 0 12% 0); transform: translate(8px, 0); }
+    96% { clip-path: inset(40% 0 40% 0); transform: translate(-3px, 0); }
+  }
+  .card {
+    margin-top: 18px; padding: 24px; border-radius: 22px; background: var(--glass);
+    border: 2px solid var(--text); box-shadow: 8px 8px 0 0 var(--accent);
+    backdrop-filter: blur(18px) saturate(140%); -webkit-backdrop-filter: blur(18px) saturate(140%);
+  }
+  h1 { margin: 0 0 8px; font-size: clamp(1.6rem, 5vw, 2.4rem); letter-spacing: -.03em; text-transform: uppercase; line-height: 1.05; }
+  p.msg { margin: 0; color: var(--muted); font-size: 1rem; line-height: 1.55; }
+  .actions { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 20px; }
+  .btn {
+    display: inline-flex; align-items: center; gap: 8px; padding: 11px 18px; border-radius: 10px; cursor: pointer;
+    font: 700 .95rem var(--font); text-decoration: none; color: var(--ink); background: var(--accent);
+    border: 2px solid #000; box-shadow: 4px 4px 0 0 #000; transition: transform .15s, box-shadow .15s;
+  }
+  .btn:hover { transform: translate(-2px, -2px); box-shadow: 6px 6px 0 0 #000; }
+  .btn:active { transform: translate(3px, 3px); box-shadow: 0 0 0 0 #000; }
+  .btn:focus-visible { outline: 3px solid var(--text); outline-offset: 3px; }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation: none !important; transition: none !important; }
+  }
+</style>
+</head>
+<body>
+  <div class="blob b1" aria-hidden="true"></div><div class="blob b2" aria-hidden="true"></div>
+  <div class="blob b3" aria-hidden="true"></div>
+  <main>
+    <p class="eyebrow">Error / Không tìm thấy</p>
+    <div class="code" aria-hidden="true">404</div>
+    <section class="card">
+      <h1>Trang không tồn tại</h1>
+      <p class="msg">Đường dẫn bạn mở không có hoặc đã bị gỡ. Kiểm tra lại địa chỉ nhé.</p>
+      <div class="actions">
+        <a class="btn" href="javascript:history.back()">← Quay lại</a>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

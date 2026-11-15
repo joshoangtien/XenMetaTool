@@ -9,10 +9,15 @@ dependencies = [
     "pydantic-settings>=2.16.2",
     "cryptography>=50.0.2",
     "alembic>=1.20.1",
-    "pydantic[email]>=2.14.2",
+    "pydantic[email]>=2.12,<2.14",
     "argon2-cffi>=25.1.0",
     "httpx>=0.28.1",
     "cloakbrowser>=0.7",
+    "aiogram>=3.31,<4",
+    "aiohttp>=3.11",
+    "loguru>=0.7",
+    "segno>=1.6",
+    "tzdata>=2024.1",
 ]
 
 [project.optional-dependencies]
@@ -27,6 +32,7 @@ dev = [
     "pytest>=8",
     "ruff>=0.17.3",
     "pytest-asyncio>=1.4.1",
+    "aiosqlite>=0.21",
 ]
 
 [tool.uv]

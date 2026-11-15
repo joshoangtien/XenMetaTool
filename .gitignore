@@ -24,3 +24,6 @@ secret.key
 
 # local Claude Code config
 .claude/
+
+# Bot Telegram (module shop): chứa token, khóa — không commit
+bot.env

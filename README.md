@@ -210,8 +210,30 @@ Bot bán hàng Telegram (repo `telegram-bot`) đang được chuyển vào đây
 (`backend/app/modules/shop/`), dùng chung một database và một chuỗi migration. Bảng của bot có tiền tố `shop_`
 (`shop_customers`, `shop_orders`, …) để không lẫn với bảng `user` của XenMetaTool.
 
-Trạng thái: **giai đoạn 1** xong (models, migration `0011`, công cụ chuyển dữ liệu). Bot cũ vẫn chạy độc lập cho tới
-bước chuyển chính thức.
+Trạng thái:
+- **Giai đoạn 1** xong: models, migration `0011`, công cụ chuyển dữ liệu.
+- **Giai đoạn 2** xong: toàn bộ code bot (aiogram, services, web admin cũ bằng aiohttp) nằm trong
+  `app/modules/shop/`, test ở `backend/tests/shop/` (chạy chung `uv run pytest`). Bot chạy thành container `bot`.
+
+Bot cũ (repo `telegram-bot`) vẫn chạy độc lập cho tới bước chuyển chính thức.
+
+### Chạy bot
+
+```bash
+cp bot.env.example bot.env          # BOT_TOKEN, ADMIN_IDS, STOCK_ENCRYPTION_KEY, ngân hàng, SePay, Binance…
+docker compose --profile shop up -d --build
+```
+
+- Bot nằm trong profile `shop`: `docker compose up` thường **không** bật bot.
+- Chỉ chạy **1 bản** bot. **Không** dùng token của bot đang chạy thật để thử: 2 nơi cùng token sẽ giành tin nhắn của
+  khách. Tạo bot thử bằng @BotFather.
+- Bot dùng chung Postgres/Redis của stack (`DATABASE_URL`, `REDIS_URL` trong `bot.env` bị compose ghi đè).
+  Chạy ngoài Docker: để trống `DATABASE_URL` thì bot dùng `XENMETA_DATABASE_URL`; URL `postgresql+asyncpg://` cũ
+  tự đổi sang driver `psycopg`.
+- Tạm thời bot vẫn tự phục vụ web admin cũ, webhook SePay và `/blog` ở cổng `BOT_HOST_PORT` (mặc định 3400);
+  giai đoạn 3 chuyển các phần này sang backend FastAPI.
+- Link đăng nhập web admin cũ: `docker compose exec bot python -m app.modules.shop.scripts.weblogin`.
+- aiogram 3.31 yêu cầu `pydantic < 2.14` nên backend dùng pydantic 2.13.
 
 ### Chuyển dữ liệu cũ vào database chung
 
