@@ -13,6 +13,7 @@ import mail from './mail'
 import profile from './profile'
 import settings from './settings'
 import shop from './shop'
+import shopBlog from './shopBlog'
 import shopCatalog from './shopCatalog'
 import shopCustomers from './shopCustomers'
 import shopMarketing from './shopMarketing'
@@ -24,6 +25,6 @@ import tasks from './tasks'
 import users from './users'
 import workflows from './workflows'
 
-export const modules = [dashboard, accounts, mail, tasks, workflows, shop, shopCatalog, shopOrders, shopWarranty, shopCustomers, shopMoney, shopMarketing, shopReports, users, catalog, licenses, settings, profile, auth] as const
+export const modules = [dashboard, accounts, mail, tasks, workflows, shop, shopCatalog, shopOrders, shopWarranty, shopCustomers, shopMoney, shopMarketing, shopReports, shopBlog, users, catalog, licenses, settings, profile, auth] as const
 
 export type RegisteredModule = (typeof modules)[number]

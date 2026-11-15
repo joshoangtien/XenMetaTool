@@ -28,6 +28,8 @@ export default defineConfig(({ mode }) => {
           // stable vendor chunks: app updates don't invalidate the cached framework code
           manualChunks: (id) => {
             if (!id.includes('node_modules')) return
+            // @tiptap/react không phải React: để nó (và ProseMirror) nằm trong chunk lười của màn Blog
+            if (id.includes('@tiptap')) return
             if (/[\\/](react|react-dom|react-router|scheduler)[\\/]/.test(id)) return 'react'
             if (/[\\/](radix-ui|@radix-ui|cmdk)[\\/]/.test(id)) return 'ui'
             if (/[\\/](motion|framer-motion|motion-dom|motion-utils)[\\/]/.test(id)) return 'motion'

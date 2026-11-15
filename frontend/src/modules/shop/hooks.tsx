@@ -51,6 +51,7 @@ export const shopKeys = {
   rewards: ['shop', 'rewards'] as const,
   coupons: ['shop', 'coupons'] as const,
   reports: ['shop', 'reports'] as const,
+  posts: ['shop', 'posts'] as const,
 }
 
 type ConfirmOptions = { title: string; message?: ReactNode; confirmText?: string; danger?: boolean }

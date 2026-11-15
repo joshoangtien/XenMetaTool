@@ -1,0 +1,32 @@
+/* Nội dung bài viết trong trình soạn thảo (Tiptap). Màu lấy từ token giao diện XenMeta. */
+.nt-prose { outline: none; font-size: 1.05rem; line-height: 1.75; caret-color: var(--primary); min-height: 40vh; overflow-wrap: break-word; padding-bottom: 30vh; }
+.nt-prose > * { margin-top: 0; margin-bottom: 0; }
+.nt-prose > * + * { margin-top: 0.75em; }
+.nt-prose h1, .nt-prose h2, .nt-prose h3 { font-weight: 650; letter-spacing: -0.02em; line-height: 1.2; }
+.nt-prose > :is(h1, h2, h3) { margin-top: 1.3em; }
+.nt-prose > :is(h1, h2, h3) + * { margin-top: 0.4em; }
+.nt-prose > :first-child { margin-top: 0; }
+.nt-prose h1 { font-size: 1.75rem; }
+.nt-prose h2 { font-size: 1.4rem; }
+.nt-prose h3 { font-size: 1.15rem; }
+.nt-prose a { color: var(--primary); text-decoration: underline; text-underline-offset: 3px; }
+.nt-prose mark { background: color-mix(in oklab, var(--warning) 30%, transparent); color: inherit; border-radius: 4px; padding: 0 0.15em; }
+.nt-prose code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.88em; background: var(--muted); border: 1px solid var(--border); border-radius: 6px; padding: 0.1em 0.35em; }
+.nt-prose pre { background: #0d0f15; color: #e8e6df; border-radius: 12px; padding: 14px 16px; overflow-x: auto; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.88rem; line-height: 1.6; }
+.nt-prose pre code { background: none; border: 0; padding: 0; font-size: inherit; color: inherit; }
+.nt-prose blockquote { padding-left: 16px; border-left: 3px solid var(--primary); color: var(--muted-foreground); }
+.nt-prose ul { list-style: disc; padding-left: 1.5em; }
+.nt-prose ol { list-style: decimal; padding-left: 1.5em; }
+.nt-prose li > p { margin: 0; }
+.nt-prose li + li { margin-top: 0.25em; }
+.nt-prose ul[data-type='taskList'] { list-style: none; padding-left: 0; }
+.nt-prose ul[data-type='taskList'] li { display: flex; gap: 10px; align-items: flex-start; }
+.nt-prose ul[data-type='taskList'] li > label { flex: 0 0 auto; margin-top: 0.35em; user-select: none; }
+.nt-prose ul[data-type='taskList'] li > div { flex: 1; min-width: 0; }
+.nt-prose ul[data-type='taskList'] li[data-checked='true'] > div { text-decoration: line-through; color: var(--muted-foreground); }
+.nt-prose hr { border: 0; height: 1px; background: var(--border); margin: 1.6em 0; }
+.nt-prose img { display: block; max-width: 100%; height: auto; border-radius: 12px; border: 1px solid var(--border); margin: 0.4em auto; }
+.nt-prose img.ProseMirror-selectednode { outline: 3px solid var(--primary); outline-offset: 2px; }
+.nt-prose :is(p, h1, h2, h3).is-empty::before { content: attr(data-placeholder); float: left; height: 0; pointer-events: none; color: var(--muted-foreground); opacity: 0.7; }
+.nt-prose:not(:focus) p.is-empty:not(:first-child)::before { content: none; }
+.nt-prose .ProseMirror-gapcursor::after { border-top-color: var(--primary); }

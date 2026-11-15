@@ -32,6 +32,7 @@ type ModuleMessages = {
   shopMoney: ShopScreenMessages
   shopMarketing: ShopScreenMessages
   shopReports: ShopScreenMessages
+  shopBlog: ShopScreenMessages
   tasks: TasksMessages
   users: UsersMessages
   workflows: WorkflowsMessages
