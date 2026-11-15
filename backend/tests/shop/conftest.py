@@ -99,3 +99,11 @@ def _admin_settings():
         web_base_url="http://testserver",
         data_dir=tempfile.mkdtemp(prefix="bot-test-"),
     )
+
+
+@pytest.fixture(autouse=True)
+def _reset_blog_rate_limit():
+    """Bộ đếm nhập sai mật khẩu blog là toàn cục (dùng chung route cũ và mới): mỗi test bắt đầu sạch."""
+    from app.modules.shop import blog_pages
+
+    blog_pages._attempts.clear()

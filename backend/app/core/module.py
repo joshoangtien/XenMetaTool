@@ -34,6 +34,8 @@ class Module:
     router: APIRouter | None = None
     # public routes skip the bearer check (e.g. health). Use sparingly.
     public_router: APIRouter | None = None
+    # mounted at the site root (no /api prefix, no auth): public pages such as the shop blog (/blog, /media)
+    root_router: APIRouter | None = None
     jobs: dict[str, "JobSpec"] = field(default_factory=dict)
     # runtime settings editable from the UI, with defaults: {"concurrency": "2"}
     settings: dict[str, str] = field(default_factory=dict)

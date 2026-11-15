@@ -78,6 +78,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     for m in modules:
         if m.public_router:
             app.include_router(m.public_router, prefix="/api")
+        if m.root_router:
+            app.include_router(m.root_router)
         if m.router:
             # every non-public route needs a signed-in user (or the service token); routes add permissions
             app.include_router(m.router, prefix="/api", dependencies=[Depends(get_principal)])

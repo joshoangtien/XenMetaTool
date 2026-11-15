@@ -214,6 +214,25 @@ Trạng thái:
 - **Giai đoạn 1** xong: models, migration `0011`, công cụ chuyển dữ liệu.
 - **Giai đoạn 2** xong: toàn bộ code bot (aiogram, services, web admin cũ bằng aiohttp) nằm trong
   `app/modules/shop/`, test ở `backend/tests/shop/` (chạy chung `uv run pytest`). Bot chạy thành container `bot`.
+- **Giai đoạn 3** xong: API quản trị shop chạy trong backend FastAPI (bên dưới). Giao diện admin cũ vẫn dùng
+  API aiohttp của container bot cho tới khi giai đoạn 4 (trang React) thay thế.
+
+### API shop trong backend
+
+| Đường dẫn | Ai gọi | Ghi chú |
+|---|---|---|
+| `/api/shop/*` | web admin (đăng nhập XenMeta) | 71 thao tác: kho, đơn, bảo hành, khách, tiền, Binance, sự kiện, game, mã giảm giá, thông báo, báo cáo, blog |
+| `/api/shop/webhook/payment/sepay` | SePay | thay cho `/webhook/payment/sepay` của bot cũ — đổi URL trong SePay ở bước chuyển chính thức |
+| `/blog`, `/blog/{slug}`, `/media/{ảnh}` | người đọc | trang HTML do backend dựng; nginx chuyển tiếp về backend |
+
+Quyền (gán cho vai trò trong Cài đặt → Vai trò; vai trò `admin` có tất cả):
+`shop.view` (tổng quan, báo cáo), `shop.catalog` (danh mục, sản phẩm, kho), `shop.orders` (đơn, bảo hành),
+`shop.customers` (khách, số dư), `shop.money` (nạp tiền, đối soát, Binance), `shop.marketing` (sự kiện, game,
+điểm danh/giới thiệu, mã giảm giá, thông báo), `shop.blog`.
+
+Backend đọc `bot.env` (không bắt buộc) để có token gửi tin Telegram và khóa kho; thiếu thì API shop trả `503`,
+phần còn lại của XenMetaTool vẫn chạy. Backend chỉ **gửi** tin Telegram (giao hàng, báo khách), không polling —
+chạy nhiều bản backend vẫn an toàn. Lỗi nghiệp vụ trả `400 {"detail": "...", "code": "shop.invalid"}`.
 
 Bot cũ (repo `telegram-bot`) vẫn chạy độc lập cho tới bước chuyển chính thức.
 

@@ -40,7 +40,12 @@ export default defineConfig(({ mode }) => {
       port: 5173,
       strictPort: true,
       host: '127.0.0.1',
-      proxy: { '/api': { target: backend, changeOrigin: false } },
+      proxy: {
+        '/api': { target: backend, changeOrigin: false },
+        // blog public của module shop do backend dựng
+        '/blog': { target: backend, changeOrigin: false },
+        '/media': { target: backend, changeOrigin: false },
+      },
     },
     test: {
       environment: 'jsdom',

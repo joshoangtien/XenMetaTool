@@ -26,6 +26,13 @@ x-backend-env: &backend-env
   XENMETA_DB_AUTO_MIGRATE: "false"
   XENMETA_TASK_RECOVER_ON_STARTUP: "false"
 
+# Cấu hình shop dùng chung cho backend (API /api/shop, webhook, /blog) và container bot.
+# environment luôn thắng env_file: DATABASE_URL cũ trong bot.env không thể trỏ về database bot cũ.
+x-shop-env: &shop-env
+  DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-xenmeta}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-xenmeta}
+  REDIS_URL: redis://:${REDIS_PASSWORD:?set REDIS_PASSWORD in .env}@redis:6379/1
+  DATA_DIR: /data/shop
+
 services:
   postgres:
     image: postgres:18-alpine
@@ -62,7 +69,12 @@ services:
 
   backend:
     build: ./backend
-    environment: *backend-env
+    # bot.env không bắt buộc: thiếu thì API shop trả 503, phần còn lại vẫn chạy
+    env_file:
+      - path: ./bot.env
+        required: false
+    environment:
+      <<: [*backend-env, *shop-env]
     deploy:
       replicas: ${BACKEND_REPLICAS:-1}
     # shared by replicas: holds the auto-generated secret key when XENMETA_SECRET_KEY is empty (local only)
@@ -85,13 +97,10 @@ services:
     env_file:
       - path: ./bot.env
         required: true
-    # environment luôn thắng env_file: DATABASE_URL cũ trong bot.env không thể trỏ về database bot cũ
     environment:
-      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-xenmeta}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-xenmeta}
-      REDIS_URL: redis://:${REDIS_PASSWORD:?set REDIS_PASSWORD in .env}@redis:6379/1
+      <<: *shop-env
       WEB_HOST: 0.0.0.0
       WEB_PORT: "3400"
-      DATA_DIR: /data/shop
     ports: ["127.0.0.1:${BOT_HOST_PORT:-3400}:3400"]
     volumes: [appdata:/data]
     read_only: true
