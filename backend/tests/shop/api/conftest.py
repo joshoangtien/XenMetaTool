@@ -21,7 +21,7 @@ from app.modules.auth.models import User as XUser
 from app.modules.shop import runtime
 from app.modules.shop.config import Settings
 from tests.conftest import ADMIN_EMAIL, PASSWORD
-from tests.shop.test_web import FakeNotifier
+from tests.shop.conftest import FakeNotifier
 
 
 class Resp:

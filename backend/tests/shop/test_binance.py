@@ -14,9 +14,7 @@ from app.modules.shop.services import crypto_pay
 from app.modules.shop.services import order as order_service
 from app.modules.shop.services.payment.binance import BinanceError, PayTxn, parse_txn, sign
 from app.modules.shop.services.payment.processing import ProcessStatus
-from tests.shop.conftest import make_product, make_user
-from tests.shop.test_web import FakeNotifier
-from tests.shop.test_web_admin import H, login
+from tests.shop.conftest import FakeNotifier, make_product, make_user
 
 RATE = 25_000
 
@@ -200,17 +198,3 @@ async def test_poll_once(sessionmaker, session):
     assert await crypto_flow.poll_once(sessionmaker, settings, notifier, client) == 0  # không ghi lại
     await crypto_flow.poll_once(sessionmaker, settings, notifier, FakeClient(error="API key sai"))
     assert crypto_flow.STATUS["last_error"] == "API key sai"
-
-
-async def test_admin_api(client):
-    await login(client)
-    data = await (await client.get("/api/admin/binance")).json()
-    assert data["enabled"] is False and data["keys_configured"] is False and data["invoices"] == []
-    resp = await client.put("/api/admin/binance", json={"enabled": True, "pay_id": "", "rate": 25000}, headers=H)
-    assert resp.status == 400
-    body = {"enabled": True, "pay_id": "123456789", "rate": 25500}
-    resp = await client.put("/api/admin/binance", json=body, headers=H)
-    data = await resp.json()
-    assert data["enabled"] and data["rate"] == 25500 and data["ready"] is False  # chưa có API key
-    data = await (await client.post("/api/admin/binance/poll", headers=H)).json()
-    assert data["new"] == 0

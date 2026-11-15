@@ -4,15 +4,10 @@ import io
 import zipfile
 
 import pytest
-from aiohttp import FormData
-from sqlalchemy import text
 
 from app.modules.shop.bot.delivery import send_items
-from app.modules.shop.services import order as order_service
 from app.modules.shop.services import stock_files
 from app.modules.shop.services.stock_files import StockFileError
-from tests.shop.conftest import make_product, make_user
-from tests.shop.test_web_admin import H, login
 
 COOKIE = (
     "# Netscape HTTP Cookie File\n"
@@ -130,41 +125,3 @@ async def test_send_items_mixed_lines_and_files():
     assert fname == "DHBBBB2222.zip" and "2 file" in caption
     with zipfile.ZipFile(io.BytesIO(data)) as zf:
         assert sorted(zf.namelist()) == ["a.txt", "a_2.txt"]
-
-
-async def test_web_zip_import_purchase_and_download(client, session):
-    await login(client)
-    product = await make_product(session, price=20_000)
-    pid = product.id
-    form = FormData()
-    form.add_field("dedupe", "1")
-    form.add_field("file", make_zip({"a.txt": b"A", "b.txt": b"B", "dup.txt": b"A"}), filename="cookies.zip")
-    form.add_field("file", COOKIE.encode(), filename="single.txt")
-    resp = await client.post(f"/api/admin/products/{pid}/stock/files", data=form, headers=H)
-    data = await resp.json()
-    assert resp.status == 200, data
-    assert data["added"] == 3 and data["skipped"] == 1 and data["stock"] == 3
-    assert data["names"] == ["a.txt", "b.txt", "single.txt"]
-
-    bad = FormData()
-    bad.add_field("file", b"PK\x03\x04broken", filename="bad.zip")
-    resp = await client.post(f"/api/admin/products/{pid}/stock/files", data=bad, headers=H)
-    assert resp.status == 400 and "bad.zip" in (await resp.json())["error"]
-
-    preview = await (await client.get(f"/api/admin/products/{pid}/stock")).json()
-    assert all(i["is_file"] and i["content"].startswith("📎 ") for i in preview)
-    item_id = next(i["id"] for i in preview if "single.txt" in i["content"])
-    resp = await client.get(f"/api/admin/stock/{item_id}/download")
-    assert resp.status == 200 and await resp.read() == COOKIE.encode()
-    assert "single.txt" in resp.headers["Content-Disposition"]
-
-    await make_user(session, user_id=5001, balance=100_000)
-    res = await order_service.purchase(session, 5001, pid, 2)
-    files = [stock_files.decode(i.content) for i in res.items]
-    assert [f.name for f in files] == ["a.txt", "b.txt"]
-    order = await (await client.get(f"/api/admin/orders/{res.order.id}")).json()
-    assert order["items"][0].startswith("📎 a.txt")
-
-    # nội dung trong DB vẫn được mã hóa
-    raw = (await session.execute(text("SELECT content FROM shop_stock_items"))).scalars().all()
-    assert len(raw) == 3 and all("@@file" not in c and "c_user" not in c for c in raw)

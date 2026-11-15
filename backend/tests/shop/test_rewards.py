@@ -6,12 +6,11 @@ from zoneinfo import ZoneInfo
 import pytest
 from sqlalchemy import select
 
-from app.modules.shop.db.models import CheckIn, Transaction, TransactionType, User
+from app.modules.shop.db.models import CheckIn, Transaction, TransactionType
 from app.modules.shop.services import checkin, referral
 from app.modules.shop.services.payment.base import PaymentEvent
 from app.modules.shop.services.payment.processing import process_payment
 from tests.shop.conftest import make_user
-from tests.shop.test_web_admin import H, login
 
 TZ = ZoneInfo("Asia/Ho_Chi_Minh")
 
@@ -90,23 +89,3 @@ async def test_referral_config_overrides_env(session):
     assert top[0]["id"] == 500001 and top[0]["referrals"] == 1 and top[0]["earned"] == 10_000
     with pytest.raises(Exception):  # noqa: B017
         await referral.update_config(session, enabled=True, percent=80)
-
-
-async def test_rewards_api(client, session):
-    await login(client)
-    resp = await client.put(
-        "/api/admin/rewards/checkin",
-        json={"enabled": True, "base": 500, "step": 100, "max_streak": 7, "require_deposit": False},
-        headers=H,
-    )
-    assert (await resp.json())["enabled"] is True
-    resp = await client.put("/api/admin/rewards/referral", json={"enabled": True, "percent": 5}, headers=H)
-    assert (await resp.json())["percent"] == 5
-    bad = await client.put("/api/admin/rewards/referral", json={"enabled": True, "percent": 90}, headers=H)
-    assert bad.status == 400
-
-    user = await make_user(session)
-    await checkin.check_in(session, user.id, TZ)
-    data = await (await client.get("/api/admin/rewards")).json()
-    assert data["checkin"]["stats"]["today"] == 1 and data["referral"]["config"]["percent"] == 5
-    assert (await session.get(User, user.id)).balance == 500

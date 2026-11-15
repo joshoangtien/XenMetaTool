@@ -89,7 +89,8 @@ services:
 
   # Bot Telegram bán hàng (app/modules/shop). Chỉ 1 bản: Telegram không cho 2 tiến trình cùng polling 1 token.
   # Đặt trong profile "shop" để `docker compose up` thường không vô tình bật bot trùng token với bot đang chạy thật.
-  # Tạm thời bot vẫn tự phục vụ web admin cũ + webhook SePay + /blog ở cổng 3400 (giai đoạn 3 chuyển sang backend).
+  # Container này chỉ polling Telegram + vòng lặp nền (hết hạn đơn, Binance Pay); /health ở cổng 3400 cho healthcheck.
+  # Trang quản trị, /blog và webhook SePay do backend phục vụ.
   bot:
     build: ./backend
     profiles: [shop]
@@ -101,7 +102,6 @@ services:
       <<: *shop-env
       WEB_HOST: 0.0.0.0
       WEB_PORT: "3400"
-    ports: ["127.0.0.1:${BOT_HOST_PORT:-3400}:3400"]
     volumes: [appdata:/data]
     read_only: true
     tmpfs: [/tmp]

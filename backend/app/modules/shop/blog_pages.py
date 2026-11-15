@@ -17,7 +17,7 @@ from app.modules.shop.config import Settings
 from app.modules.shop.db.models import Post
 from app.modules.shop.services import blog
 
-TEMPLATES = Path(__file__).parent / "web" / "templates"
+TEMPLATES = Path(__file__).parent / "templates"
 NOT_FOUND_HTML = (TEMPLATES / "404.html").read_text(encoding="utf-8")
 
 _CSP = (

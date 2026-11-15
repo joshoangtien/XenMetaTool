@@ -204,18 +204,36 @@ CI (`.github/workflows/ci.yml`) chạy tất cả các bước trên, kiểm tra
 
 ---
 
-## 8. Gộp với bot Telegram (đang thực hiện)
+## 8. Gộp với bot Telegram
 
-Bot bán hàng Telegram (repo `telegram-bot`) đang được chuyển vào đây thành module **`shop`**
+Bot bán hàng Telegram (repo `telegram-bot`) đã chuyển vào đây thành module **`shop`**
 (`backend/app/modules/shop/`), dùng chung một database và một chuỗi migration. Bảng của bot có tiền tố `shop_`
 (`shop_customers`, `shop_orders`, …) để không lẫn với bảng `user` của XenMetaTool.
 
 Trạng thái:
 - **Giai đoạn 1** xong: models, migration `0011`, công cụ chuyển dữ liệu.
-- **Giai đoạn 2** xong: toàn bộ code bot (aiogram, services, web admin cũ bằng aiohttp) nằm trong
-  `app/modules/shop/`, test ở `backend/tests/shop/` (chạy chung `uv run pytest`). Bot chạy thành container `bot`.
-- **Giai đoạn 3** xong: API quản trị shop chạy trong backend FastAPI (bên dưới). Giao diện admin cũ vẫn dùng
-  API aiohttp của container bot cho tới khi giai đoạn 4 (trang React) thay thế.
+- **Giai đoạn 2** xong: toàn bộ code bot (aiogram, services) nằm trong `app/modules/shop/`, test ở
+  `backend/tests/shop/` (chạy chung `uv run pytest`). Bot chạy thành container `bot`.
+- **Giai đoạn 3** xong: API quản trị shop chạy trong backend FastAPI (bên dưới).
+- **Giai đoạn 4** xong: giao diện quản trị shop là các màn React trong XenMetaTool (nhóm menu **Shop bán hàng**);
+  web admin aiohttp cũ của bot đã bỏ.
+
+### Giao diện quản trị
+
+| Màn | Đường dẫn | Quyền |
+|---|---|---|
+| Tổng quan shop | `#/shop` | `shop.view` |
+| Kho hàng (danh mục, sản phẩm, nhập kho dòng/zip, file giao kèm, menu bot) | `#/shop/catalog` | `shop.catalog` |
+| Đơn hàng | `#/shop/orders` | `shop.orders` |
+| Bảo hành | `#/shop/warranty` | `shop.orders` |
+| Khách hàng | `#/shop/customers` | `shop.customers` |
+| Tiền (nạp, đối soát, sổ cái, Binance Pay) | `#/shop/money` | `shop.money` |
+| Marketing (sự kiện, mini game, điểm danh/giới thiệu, mã giảm giá, thông báo) | `#/shop/marketing` | `shop.marketing` |
+| Báo cáo (+ tải CSV) | `#/shop/reports` | `shop.view` |
+| Blog (soạn thảo Tiptap, chia sẻ, mật khẩu, xem trước) | `#/shop/blog` | `shop.blog` |
+
+Mỗi màn là một module frontend `src/modules/shop*/`; module `shop` giữ client API, chuỗi giao diện và thành phần dùng
+chung. Lệnh `/web` trong bot gửi link `WEB_BASE_URL/#/shop` — đăng nhập bằng tài khoản XenMetaTool.
 
 ### API shop trong backend
 
@@ -249,9 +267,8 @@ docker compose --profile shop up -d --build
 - Bot dùng chung Postgres/Redis của stack (`DATABASE_URL`, `REDIS_URL` trong `bot.env` bị compose ghi đè).
   Chạy ngoài Docker: để trống `DATABASE_URL` thì bot dùng `XENMETA_DATABASE_URL`; URL `postgresql+asyncpg://` cũ
   tự đổi sang driver `psycopg`.
-- Tạm thời bot vẫn tự phục vụ web admin cũ, webhook SePay và `/blog` ở cổng `BOT_HOST_PORT` (mặc định 3400);
-  giai đoạn 3 chuyển các phần này sang backend FastAPI.
-- Link đăng nhập web admin cũ: `docker compose exec bot python -m app.modules.shop.scripts.weblogin`.
+- Container bot chỉ polling + vòng lặp nền (hết hạn đơn chờ CK, đọc Binance Pay), có `/health` nội bộ cho
+  healthcheck; không mở cổng ra ngoài. Webhook SePay, `/blog` và trang quản trị do backend phục vụ.
 - aiogram 3.31 yêu cầu `pydantic < 2.14` nên backend dùng pydantic 2.13.
 
 ### Chuyển dữ liệu cũ vào database chung

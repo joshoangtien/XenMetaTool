@@ -72,33 +72,19 @@ async def make_product(
     return product
 
 
-@pytest.fixture
-async def client(sessionmaker):
-    from aiohttp.test_utils import TestClient, TestServer
+class FakeNotifier:
+    """Notifier giả: ghi lại tin gửi cho khách/admin thay vì gọi Telegram."""
 
-    from app.modules.shop.web.server import create_app
-    from tests.shop.test_web import FakeNotifier
+    def __init__(self) -> None:
+        self.user_msgs: list[tuple[int, str]] = []
+        self.admin_msgs: list[str] = []
 
-    settings = _admin_settings()
-    app = create_app(settings, sessionmaker, FakeNotifier(), {})
-    async with TestClient(TestServer(app)) as c:
-        c.settings = settings
-        yield c
+    async def to_user(self, user_id, text, reply_markup=None):
+        self.user_msgs.append((user_id, text))
+        return True
 
-
-def _admin_settings():
-    import tempfile
-
-    from app.modules.shop.config import Settings
-
-    return Settings(
-        _env_file=None,
-        bot_token="1:x",
-        stock_encryption_key="k" * 44,
-        admin_ids=[900],
-        web_base_url="http://testserver",
-        data_dir=tempfile.mkdtemp(prefix="bot-test-"),
-    )
+    async def to_admins(self, text, reply_markup=None):
+        self.admin_msgs.append(text)
 
 
 @pytest.fixture(autouse=True)

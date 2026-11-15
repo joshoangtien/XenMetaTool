@@ -15,7 +15,6 @@ from app.modules.shop.config import Settings
 from app.modules.shop.db.models import Payment, PaymentStatus, User
 from app.modules.shop.db.repositories import OrderRepo, UserRepo
 from app.modules.shop.utils.formatting import money
-from app.modules.shop.web.auth import make_login_link
 
 router = Router(name="admin.panel")
 
@@ -23,7 +22,7 @@ MENU_TEXT = "🛠 <b>Bảng quản trị</b>"
 HELP_TEXT = (
     "❓ <b>Lệnh admin</b>\n\n"
     "/admin — mở bảng quản trị\n"
-    "/web — lấy link đăng nhập trang quản trị web\n"
+    "/web — link trang quản trị (XenMetaTool)\n"
     "/emoji — lấy ID custom emoji (logo) làm icon nút\n"
     "/user &lt;id|@username&gt; — xem thông tin user\n"
     "/addbal &lt;id&gt; &lt;số tiền&gt; [ghi chú] — cộng/trừ số dư (số âm để trừ)\n"
@@ -100,11 +99,11 @@ async def admin_stats_cmd(message: Message, session: AsyncSession) -> None:
 
 @router.message(Command("web"))
 async def web_login(message: Message, settings: Settings) -> None:
-    link = make_login_link(settings, message.from_user.id)
+    link = f"{settings.web_base_url}/#/shop"
     await message.answer(
-        "🌐 <b>Đăng nhập trang quản trị web</b>\n\n"
-        f'<a href="{link}">👉 Bấm vào đây để đăng nhập</a>\n\n'
-        "Link dùng <b>một lần</b>, hết hạn sau 10 phút. Không chia sẻ cho ai.",
+        "🌐 <b>Trang quản trị web</b>\n\n"
+        f'<a href="{link}">👉 Mở XenMetaTool</a>\n\n'
+        "Đăng nhập bằng tài khoản XenMetaTool có quyền <b>shop.*</b>.",
         disable_web_page_preview=True,
     )
 

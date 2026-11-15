@@ -19,13 +19,20 @@ from app.modules.shop.bot.setup import build_dispatcher
 from app.modules.shop.config import get_settings
 from app.modules.shop.db.session import create_engine, create_sessionmaker
 from app.modules.shop.services.notification import Notifier
-from app.modules.shop.services.payment import build_providers
 from app.modules.shop.utils.crypto import init_cipher
-from app.modules.shop.web.server import create_app
+
+
+def health_app() -> web.Application:
+    async def health(_request: web.Request) -> web.Response:
+        return web.json_response({"ok": True})
+
+    app = web.Application()
+    app.router.add_get("/health", health)
+    return app
 
 
 async def _connect_telegram(bot: Bot) -> None:
-    """Chờ tới khi gọi được Telegram. Web server vẫn chạy trong lúc chờ (webhook, trang admin)."""
+    """Chờ tới khi gọi được Telegram. /health vẫn trả lời trong lúc chờ."""
     delay = 5
     while True:
         try:
@@ -34,7 +41,7 @@ async def _connect_telegram(bot: Bot) -> None:
             logger.info("Kết nối Telegram OK: @{}", me.username)
             return
         except TelegramUnauthorizedError:
-            logger.error("BOT_TOKEN không hợp lệ — kiểm tra lại .env. Web admin vẫn chạy.")
+            logger.error("BOT_TOKEN không hợp lệ — kiểm tra lại bot.env.")
             delay = 300
         except (TelegramNetworkError, TelegramServerError) as exc:
             logger.warning("Chưa kết nối được Telegram ({}). Thử lại sau {}s", exc, delay)
@@ -50,7 +57,7 @@ async def _set_commands(bot: Bot, admin_ids: list[int]) -> None:
     admin_cmds = [
         BotCommand(command="start", description="Mở menu chính"),
         BotCommand(command="admin", description="Bảng quản trị"),
-        BotCommand(command="web", description="Link đăng nhập web admin"),
+        BotCommand(command="web", description="Link trang quản trị web"),
         BotCommand(command="emoji", description="Lấy ID custom emoji làm icon"),
         BotCommand(command="stats", description="Thống kê"),
         BotCommand(command="user", description="Xem user"),
@@ -82,19 +89,15 @@ async def main() -> None:
     notifier = Notifier(bot, settings.admin_ids)
     dp = build_dispatcher(settings, sessionmaker, storage, notifier, redis)
 
-    providers = build_providers(settings)
-    runner = web.AppRunner(create_app(settings, sessionmaker, notifier, providers), access_log=None)
+    # Trang quản trị, blog và webhook thanh toán do backend XenMetaTool phục vụ;
+    # container bot chỉ còn polling + các vòng lặp nền, /health cho healthcheck.
+    runner = web.AppRunner(health_app(), access_log=None)
     await runner.setup()
     await web.TCPSite(runner, settings.web_host, settings.web_port).start()
-    logger.info(
-        "Web server tại {}:{} — cổng thanh toán: {}",
-        settings.web_host,
-        settings.web_port,
-        ", ".join(providers) or "(chưa cấu hình)",
-    )
+    logger.info("Healthcheck tại {}:{}/health", settings.web_host, settings.web_port)
 
     expiry_task = asyncio.create_task(expiry_loop(sessionmaker, notifier))
-    # Binance Pay: tự bỏ qua khi chưa có API key hoặc chưa bật trên web admin
+    # Binance Pay: tự bỏ qua khi chưa có API key hoặc chưa bật trong XenMetaTool
     binance_task = asyncio.create_task(binance_poll_loop(sessionmaker, settings, notifier))
     try:
         await _connect_telegram(bot)
