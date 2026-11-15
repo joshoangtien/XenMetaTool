@@ -1,3 +1,4 @@
+import type { KeyboardEvent } from 'react'
 /** Định dạng & bảng tra dùng chung cho các màn hình shop. */
 
 const vnd = new Intl.NumberFormat('vi-VN')
@@ -53,3 +54,16 @@ export const EVENT_TONE: Record<string, Tone> = { live: 'success', scheduled: 'i
 
 /** Icon nút Telegram: emoji hiện thẳng, ID custom emoji (chuỗi số) hiện dạng nhãn */
 export const isCustomEmoji = (v: string | null | undefined) => /^\d{5,32}$/.test(v ?? '')
+
+/** Hàng bảng bấm được (mở chi tiết), dùng được bằng bàn phím. */
+export const rowProps = (onOpen: () => void) => ({
+  tabIndex: 0,
+  className: 'cursor-pointer',
+  onClick: onOpen,
+  onKeyDown: (e: KeyboardEvent) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault()
+      onOpen()
+    }
+  },
+})

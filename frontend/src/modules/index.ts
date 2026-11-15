@@ -14,10 +14,14 @@ import profile from './profile'
 import settings from './settings'
 import shop from './shop'
 import shopCatalog from './shopCatalog'
+import shopCustomers from './shopCustomers'
+import shopMoney from './shopMoney'
+import shopOrders from './shopOrders'
+import shopWarranty from './shopWarranty'
 import tasks from './tasks'
 import users from './users'
 import workflows from './workflows'
 
-export const modules = [dashboard, accounts, mail, tasks, workflows, shop, shopCatalog, users, catalog, licenses, settings, profile, auth] as const
+export const modules = [dashboard, accounts, mail, tasks, workflows, shop, shopCatalog, shopOrders, shopWarranty, shopCustomers, shopMoney, users, catalog, licenses, settings, profile, auth] as const
 
 export type RegisteredModule = (typeof modules)[number]

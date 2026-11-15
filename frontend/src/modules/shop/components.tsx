@@ -2,12 +2,14 @@
 import { useState, type ComponentProps, type ReactNode } from 'react'
 import { motion } from 'motion/react'
 import { useTranslation } from 'react-i18next'
-import { ChevronLeft, ChevronRight, type LucideIcon } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Search, type LucideIcon } from 'lucide-react'
 import { cn } from '@/shared/lib/utils'
 import { item } from '@/shared/components'
 import { Badge } from '@/shared/components/ui/badge'
 import { Button } from '@/shared/components/ui/button'
 import { Card } from '@/shared/components/ui/card'
+import { Input } from '@/shared/components/ui/input'
+import { Tabs, TabsList, TabsTrigger } from '@/shared/components/ui/tabs'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/shared/components/ui/dialog'
 import { Skeleton } from '@/shared/components/ui/skeleton'
 import { TONE, type Tone } from './lib'
@@ -321,3 +323,74 @@ export function DropZone({
     </label>
   )
 }
+
+/** Bộ lọc dạng tab (trạng thái…): cuộn ngang trên màn hẹp thay vì vỡ dòng. */
+export function FilterTabs<T extends string>({ value, onChange, options }: { value: T; onChange: (v: T) => void; options: { value: T; label: ReactNode }[] }) {
+  return (
+    <div className="-mx-1 max-w-full overflow-x-auto px-1">
+      <Tabs value={value} onValueChange={(v) => onChange(v as T)}>
+        <TabsList>
+          {options.map((o) => (
+            <TabsTrigger key={o.value || '_all'} value={o.value}>
+              {o.label}
+            </TabsTrigger>
+          ))}
+        </TabsList>
+      </Tabs>
+    </div>
+  )
+}
+
+export function SearchBox({ value, onChange, placeholder, className }: { value: string; onChange: (v: string) => void; placeholder: string; className?: string }) {
+  return (
+    <div className={cn('relative w-full sm:w-72', className)}>
+      <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+      <Input className="pl-9" type="search" placeholder={placeholder} value={value} onChange={(e) => onChange(e.target.value)} />
+    </div>
+  )
+}
+
+/** Bảng nhãn – giá trị trong panel chi tiết. */
+export function KV({ rows }: { rows: [ReactNode, ReactNode][] }) {
+  return (
+    <dl className="grid grid-cols-[minmax(0,9rem)_minmax(0,1fr)] gap-x-4 gap-y-2.5 text-sm">
+      {rows.map(([k, v], i) => (
+        <div key={i} className="contents">
+          <dt className="text-muted-foreground">{k}</dt>
+          <dd className="min-w-0 break-words">{v}</dd>
+        </div>
+      ))}
+    </dl>
+  )
+}
+
+/** Một khối trong panel chi tiết (gạch trên + tiêu đề). */
+export function PanelSection({ title, hint, actions, children }: { title: ReactNode; hint?: ReactNode; actions?: ReactNode; children: ReactNode }) {
+  return (
+    <section className="grid gap-3 border-t pt-5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="text-sm font-semibold">{title}</h3>
+        {actions}
+      </div>
+      {hint && <p className="-mt-1 text-xs text-muted-foreground">{hint}</p>}
+      {children}
+    </section>
+  )
+}
+
+/** Khung chữ đơn cách cho hàng đã giao / nội dung khách gửi. */
+export function Pre({ children, className }: { children: ReactNode; className?: string }) {
+  return <pre className={cn('max-h-72 overflow-auto rounded-xl border bg-muted/40 p-3 font-mono text-xs break-all whitespace-pre-wrap', className)}>{children}</pre>
+}
+
+/** Ô số liệu nhỏ trong panel. */
+export function MiniStat({ label, value, hint }: { label: ReactNode; value: ReactNode; hint?: ReactNode }) {
+  return (
+    <div className="rounded-xl border bg-muted/30 p-4">
+      <div className="text-xs text-muted-foreground">{label}</div>
+      <div className="mt-1 text-xl font-semibold tabular-nums">{value}</div>
+      {hint && <div className="mt-0.5 text-xs text-muted-foreground">{hint}</div>}
+    </div>
+  )
+}
+

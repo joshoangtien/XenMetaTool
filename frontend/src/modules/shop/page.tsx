@@ -29,7 +29,7 @@ export default function ShopOverview() {
   const { data: d, isPending: loading } = useQuery({ queryKey: shopKeys.dashboard, queryFn: shopApi.dashboard, refetchInterval: 60_000 })
 
   const todo = [
-    { label: t('shop.overview.pendingOrders'), value: d?.pending_orders ?? 0, to: '/shop/orders' },
+    { label: t('shop.overview.pendingOrders'), value: d?.pending_orders ?? 0, to: '/shop/orders?status=pending' },
     { label: t('shop.overview.warrantyOpen'), value: d?.warranty_open ?? 0, to: '/shop/warranty' },
     { label: t('shop.overview.unmatched'), value: d?.unmatched_payments ?? 0, to: '/shop/money' },
     { label: t('shop.overview.spinsToday'), value: d?.spins_today ?? 0, to: '/shop/marketing' },

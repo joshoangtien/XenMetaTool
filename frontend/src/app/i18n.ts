@@ -26,6 +26,10 @@ type ModuleMessages = {
   settings: SettingsMessages
   shop: ShopMessages
   shopCatalog: ShopScreenMessages
+  shopOrders: ShopScreenMessages
+  shopWarranty: ShopScreenMessages
+  shopCustomers: ShopScreenMessages
+  shopMoney: ShopScreenMessages
   tasks: TasksMessages
   users: UsersMessages
   workflows: WorkflowsMessages
