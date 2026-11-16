@@ -55,7 +55,7 @@ pnpm setup        # cài dependency của root, frontend và backend
 ### A. Không dùng Docker (SQLite, không cần cài gì thêm)
 
 ```bash
-pnpm dev          # app desktop: Tauri tự chạy Vite và backend, kèm token ngẫu nhiên
+pnpm dev          # app desktop (dev): cửa sổ Tauri trỏ vào Vite; chạy backend riêng bằng `pnpm backend`
 ```
 
 Hoặc chỉ chạy bản web, mỗi lệnh ở một terminal:
@@ -113,7 +113,7 @@ uv run --project backend python -m app.core.security keygen   # XENMETA_SECRET_K
 - Tạo admin đầu tiên bằng `XENMETA_BOOTSTRAP_ADMIN_EMAIL` (người đăng ký bằng email đó sẽ là admin) hoặc bằng CLI (xem mục 4).
 - Cấu hình SMTP để có quên mật khẩu và xác minh email. Nên bật `XENMETA_REQUIRE_EMAIL_VERIFICATION=true`.
 
-**Desktop:** `pnpm build`. Ở chế độ release, shell chạy file `xenmeta-backend(.exe)` đặt cạnh app với `XENMETA_ENV=production`. DB và secret key nằm trong thư mục app-data của hệ điều hành. Người đầu tiên đăng ký sẽ là admin. Desktop không có SMTP: quên mật khẩu thì admin đặt lại trong màn hình Người dùng, hoặc dùng CLI. Đóng gói backend bằng PyInstaller (entry `python -m app.main`) và khai báo nó là `externalBin` sidecar của Tauri.
+**Desktop:** `pnpm build`. App desktop là cửa sổ đăng nhập vào server XenMetaTool (mặc định `https://shop.xenmeta.com`): giống hệt bản web — cùng giao diện, tài khoản, phân quyền và dữ liệu; server cập nhật thì app tự có bản mới. App không còn chạy backend/SQLite trên máy. Đổi server: biến môi trường `XENMETA_SERVER_URL=https://…` hoặc file `server.json` (`{"url": "https://…"}`) trong thư mục cấu hình của app (Windows: `%APPDATA%\com.xenmeta.tool\`). Chỉ nhận `https://` (hoặc `http://localhost` khi phát triển). Lệnh riêng của desktop (mở Chrome theo profile tài khoản, copy) chỉ cho đúng domain server đó gọi.
 
 ---
 

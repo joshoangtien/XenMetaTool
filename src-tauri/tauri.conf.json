@@ -10,15 +10,7 @@
     "beforeBuildCommand": "pnpm --dir frontend build"
   },
   "app": {
-    "windows": [
-      {
-        "title": "XenMetaTool",
-        "width": 1280,
-        "height": 800,
-        "resizable": true,
-        "fullscreen": false
-      }
-    ],
+    "windows": [],
     "security": {
       "csp": {
         "default-src": "'self'",

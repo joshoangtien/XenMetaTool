@@ -5,9 +5,9 @@ import { openUrl } from '@tauri-apps/plugin-opener'
 /** Desktop (Tauri webview) vs plain browser. */
 export const isTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window
 
-export type BackendConfig = { url: string; token: string }
+export type BackendConfig = { url: string }
 
-/** Tauri: the shell starts the backend with a fresh random token per launch and hands it over here. */
+/** Tauri: the address of the XenMetaTool server the desktop app connects to (no credential). */
 export async function getBackendConfig(): Promise<BackendConfig | null> {
   if (!isTauri) return null
   try {

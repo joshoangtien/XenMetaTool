@@ -1,71 +1,60 @@
 use std::path::PathBuf;
-use std::process::{Child, Command};
-use std::sync::Mutex;
+use std::process::Command;
 
-use serde::Serialize;
-use tauri::{Manager, RunEvent};
+use serde::{Deserialize, Serialize};
+use tauri::ipc::CapabilityBuilder;
+use tauri::{Manager, WebviewUrl, WebviewWindowBuilder};
 
-pub const BACKEND_PORT: u16 = 18600;
-
-struct Backend(Mutex<Option<Child>>);
+/// Server XenMetaTool mặc định (NUC qua Cloudflare Tunnel).
+pub const DEFAULT_SERVER: &str = "https://shop.xenmeta.com";
 
 #[derive(Serialize)]
 struct BackendConfig {
   url: String,
 }
 
-/// Dev: run the Python backend from source with `uv` (env = local, reads backend/.env).
-/// Release: run the bundled `xenmeta-backend` sidecar next to the app binary (env = production).
-fn spawn_backend(app: &tauri::AppHandle) -> std::io::Result<Child> {
-  let mut cmd = if cfg!(debug_assertions) {
-    let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../backend");
-    let mut c = Command::new("uv");
-    c.args(["run", "python", "-m", "app.main"]).current_dir(dir);
-    c
-  } else {
-    let exe = std::env::current_exe()?;
-    let name = if cfg!(windows) {
-      "xenmeta-backend.exe"
-    } else {
-      "xenmeta-backend"
-    };
-    let mut c = Command::new(exe.with_file_name(name));
-    // user data (DB, local secret key) lives in the OS app-data dir, never next to the binary
-    if let Ok(dir) = app.path().app_data_dir() {
-      c.env("XENMETA_DATA_DIR", dir);
-    }
-    c.env("XENMETA_ENV", "production");
-    // desktop: key file in app-data, created on first launch (owner-only permissions)
-    c.env("XENMETA_SECRET_KEY_AUTOGEN", "true");
-    // single-user install: the first account created becomes admin; no SMTP on a desktop
-    c.env("XENMETA_FIRST_USER_ADMIN", "true");
-    c.env("XENMETA_MAIL_BACKEND", "disabled");
-    c
-  };
-  cmd
-    .env("XENMETA_HOST", "127.0.0.1")
-    .env("XENMETA_PORT", BACKEND_PORT.to_string())
-    .env(
-      "XENMETA_CORS_ORIGINS",
-      "http://localhost:5173,tauri://localhost,http://tauri.localhost",
-    );
-
-  #[cfg(windows)]
-  {
-    use std::os::windows::process::CommandExt;
-    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-    cmd.creation_flags(CREATE_NO_WINDOW);
-  }
-
-  cmd.spawn()
+#[derive(Deserialize)]
+struct ServerFile {
+  url: String,
 }
 
-/// Users sign in with their own account (sessions issued by the backend), so the shell hands out
-/// only the address — never a credential.
+/// Chỉ nhận https (hoặc http tới máy cục bộ khi phát triển), bỏ dấu `/` cuối.
+fn normalize_server(raw: &str) -> Option<String> {
+  let url = raw.trim().trim_end_matches('/');
+  let local = url.starts_with("http://localhost") || url.starts_with("http://127.0.0.1");
+  let ok = (url.starts_with("https://") || local)
+    && url.len() > "https://".len()
+    && !url.contains(char::is_whitespace)
+    && !url[8..].contains(['/', '?', '#']);
+  ok.then(|| url.to_string())
+}
+
+/// Server desktop kết nối tới: biến môi trường XENMETA_SERVER_URL → file `server.json`
+/// trong thư mục cấu hình của app ({"url": "https://…"}) → mặc định.
+fn server_url(app: &tauri::AppHandle) -> String {
+  if let Some(url) = std::env::var("XENMETA_SERVER_URL")
+    .ok()
+    .as_deref()
+    .and_then(normalize_server)
+  {
+    return url;
+  }
+  if let Ok(dir) = app.path().app_config_dir()
+    && let Ok(text) = std::fs::read_to_string(dir.join("server.json"))
+    && let Ok(file) = serde_json::from_str::<ServerFile>(&text)
+    && let Some(url) = normalize_server(&file.url)
+  {
+    return url;
+  }
+  DEFAULT_SERVER.to_string()
+}
+
+/// Desktop là cửa sổ đăng nhập vào server XenMetaTool (giống hệt bản web: cùng giao diện, tài khoản,
+/// phân quyền). Shell chỉ trả về địa chỉ server — không bao giờ trao credential.
 #[tauri::command]
-fn backend_config() -> BackendConfig {
+fn backend_config(app: tauri::AppHandle) -> BackendConfig {
   BackendConfig {
-    url: format!("http://127.0.0.1:{BACKEND_PORT}"),
+    url: server_url(&app),
   }
 }
 
@@ -135,10 +124,9 @@ fn delete_account_profiles(app: tauri::AppHandle, account_ids: Vec<String>) {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-  let app = tauri::Builder::default()
+  tauri::Builder::default()
     .plugin(tauri_plugin_opener::init())
     .plugin(tauri_plugin_clipboard_manager::init())
-    .manage(Backend(Mutex::new(None)))
     .invoke_handler(tauri::generate_handler![
       backend_config,
       open_account_profile,
@@ -152,27 +140,64 @@ pub fn run() {
             .build(),
         )?;
       }
-      match spawn_backend(app.handle()) {
-        Ok(child) => *app.state::<Backend>().0.lock().unwrap() = Some(child),
-        Err(e) => log::error!("failed to start backend: {e}"),
-      }
+      let server = server_url(app.handle());
+      // dev (`pnpm dev`): trang từ Vite (proxy /api tới backend chạy riêng: `pnpm backend`),
+      // trừ khi đặt XENMETA_SERVER_URL để thử thẳng với server.
+      let use_local = cfg!(debug_assertions) && std::env::var("XENMETA_SERVER_URL").is_err();
+      let url = if use_local {
+        WebviewUrl::App("index.html".into())
+      } else {
+        // chỉ đúng domain server được gọi lệnh desktop (mở Chrome theo tài khoản, copy)
+        app.add_capability(
+          CapabilityBuilder::new("server")
+            .remote(format!("{server}/*"))
+            .window("main")
+            .permission("core:default")
+            .permission("opener:default")
+            .permission("clipboard-manager:allow-write-text"),
+        )?;
+        WebviewUrl::External(server.parse()?)
+      };
+      log::info!("XenMetaTool desktop → {server}");
+      WebviewWindowBuilder::new(app, "main", url)
+        .title("XenMetaTool")
+        .inner_size(1280.0, 800.0)
+        .min_inner_size(900.0, 600.0)
+        .resizable(true)
+        .build()?;
       Ok(())
     })
-    .build(tauri::generate_context!())
-    .expect("error while building tauri application");
-
-  app.run(|handle, event| {
-    if let RunEvent::Exit = event
-      && let Some(mut child) = handle.state::<Backend>().0.lock().unwrap().take()
-    {
-      let _ = child.kill();
-    }
-  });
+    .run(tauri::generate_context!())
+    .expect("error while running tauri application");
 }
 
 #[cfg(test)]
 mod tests {
-  use super::is_profile_id;
+  use super::{is_profile_id, normalize_server};
+
+  #[test]
+  fn server_url_must_be_https_origin() {
+    assert_eq!(
+      normalize_server(" https://shop.xenmeta.com/ ").as_deref(),
+      Some("https://shop.xenmeta.com")
+    );
+    assert_eq!(
+      normalize_server("http://localhost:3401").as_deref(),
+      Some("http://localhost:3401")
+    );
+    for bad in [
+      "",
+      "http://shop.xenmeta.com",
+      "javascript:alert(1)",
+      "file:///etc",
+      "https://a.com/path",
+      "https://a.com?x",
+      "https://",
+      "https://a b.com",
+    ] {
+      assert!(normalize_server(bad).is_none(), "{bad}");
+    }
+  }
 
   #[test]
   fn profile_ids_cannot_leave_the_profiles_folder() {
