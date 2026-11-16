@@ -219,7 +219,12 @@ cmd_cutover() {
   copy_files
   step "Bật XenMetaTool + bot mới"
   new --profile shop up -d "${BUILD[@]}"
-  sleep 15
+  echo "Chờ backend sẵn sàng (tối đa 3 phút)…"
+  local i
+  for i in $(seq 1 36); do
+    curl -fsS "http://127.0.0.1:$(web_port)/api/health" >/dev/null 2>&1 && break
+    sleep 5
+  done
   cmd_verify
   cat <<EOF
 
