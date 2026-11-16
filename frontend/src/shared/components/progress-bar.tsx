@@ -11,7 +11,7 @@ export function ProgressBar({ value, className }: { value: number; className?: s
       className={cn('h-1.5 overflow-hidden rounded-full bg-muted', className)}
     >
       <motion.div
-        className="h-full rounded-full bg-linear-to-r from-primary to-fuchsia-500"
+        className="h-full rounded-full bg-primary"
         initial={false}
         animate={{ width: `${value}%` }}
         transition={{ type: 'spring', stiffness: 120, damping: 20 }}

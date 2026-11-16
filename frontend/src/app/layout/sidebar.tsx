@@ -1,8 +1,9 @@
 import { NavLink, useLocation } from 'react-router'
 import { motion } from 'motion/react'
 import { useTranslation } from 'react-i18next'
-import { Hexagon, PanelLeftClose, PanelLeftOpen } from 'lucide-react'
+import {PanelLeftClose, PanelLeftOpen } from 'lucide-react'
 import { cn } from '@/shared/lib/utils'
+import { BrandMark } from '@/shared/components'
 import type { NavGroup } from '@/core/module'
 import { navModules, useEnabledModules } from '../system'
 import { Button } from '@/shared/components/ui/button'
@@ -32,20 +33,14 @@ export function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle?
     <motion.aside
       animate={{ width: collapsed ? 72 : 248 }}
       transition={spring}
-      className="relative z-20 flex shrink-0 flex-col border-r border-sidebar-border bg-sidebar/80 backdrop-blur-xl"
+      className="relative z-20 flex shrink-0 flex-col border-r-2 border-sidebar-border bg-sidebar backdrop-blur-xl"
     >
       {/* brand */}
       <div className="flex h-16 items-center gap-3 px-[18px]">
-        <motion.div
-          whileHover={{ rotate: 30, scale: 1.05 }}
-          transition={spring}
-          className="grid size-9 shrink-0 place-items-center rounded-xl bg-linear-to-br from-primary to-fuchsia-500 text-white shadow-lg shadow-primary/30"
-        >
-          <Hexagon className="size-[18px]" strokeWidth={2.5} />
-        </motion.div>
+        <BrandMark />
         {!collapsed && (
           <motion.div {...fade} className="min-w-0 leading-tight">
-            <div className="truncate text-sm font-semibold tracking-tight">{t('app.name')}</div>
+            <div className="truncate text-sm font-bold tracking-wide uppercase">{t('app.name')}</div>
             <div className="truncate text-xs text-muted-foreground">{t('app.tagline')}</div>
           </motion.div>
         )}
@@ -55,7 +50,7 @@ export function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle?
       <nav className="flex-1 space-y-6 overflow-x-hidden overflow-y-auto px-3 py-3">
         {navGroups.map((group) => (
           <div key={group.key}>
-            <div className="mb-1.5 h-4 overflow-hidden px-3 text-[11px] font-medium tracking-wider whitespace-nowrap text-muted-foreground/70 uppercase">
+            <div className="mb-1.5 h-4 overflow-hidden px-3 whitespace-nowrap text-muted-foreground label-mono">
               {!collapsed && <motion.span {...fade}>{t(`nav.${group.key}`)}</motion.span>}
             </div>
             <div className="space-y-1">
@@ -74,18 +69,20 @@ export function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle?
                         to={to}
                         end={to === '/'}
                         className={cn(
-                          'relative flex h-10 items-center gap-3 rounded-xl px-3 text-sm font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring',
-                          isActive ? 'text-foreground' : 'text-muted-foreground hover:text-foreground',
+                          'relative flex h-10 items-center gap-3 rounded-xl border-2 border-transparent px-3 text-sm font-medium outline-none transition-[color,background,transform] focus-visible:ring-2 focus-visible:ring-ring',
+                          isActive
+                            ? 'font-bold text-primary-foreground'
+                            : 'text-muted-foreground hover:translate-x-0.5 hover:bg-accent hover:text-foreground',
                         )}
                       >
                         {isActive && (
                           <motion.span
                             layoutId="nav-active"
                             transition={spring}
-                            className="absolute inset-0 rounded-xl border border-border bg-card shadow-soft"
+                            className="absolute -inset-0.5 rounded-xl border-2 border-black bg-primary shadow-[4px_4px_0_0_#000]"
                           />
                         )}
-                        <Icon className={cn('relative size-[18px] shrink-0', isActive && 'text-primary')} />
+                        <Icon className="relative size-[18px] shrink-0" />
                         {!collapsed && (
                           <motion.span {...fade} className="relative truncate">
                             {t(`${id}.title`)}

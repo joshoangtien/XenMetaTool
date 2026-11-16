@@ -25,7 +25,13 @@ function StatCard({ label, value, icon: Icon, tone, loading }: { label: string; 
       <div className={cn('absolute -top-10 -right-10 size-32 rounded-full opacity-0 blur-3xl transition-opacity duration-500 group-hover:opacity-30', tone)} />
       <div className="flex items-center justify-between">
         <span className="text-sm text-muted-foreground">{label}</span>
-        <div className={cn('grid size-9 place-items-center rounded-xl text-white shadow-md', tone)}>
+        <div
+          className={cn(
+            'grid size-9 place-items-center rounded-xl border-2 border-black shadow-[2px_2px_0_0_#000]',
+            tone,
+            tone === 'bg-primary' ? 'text-primary-foreground' : 'text-white',
+          )}
+        >
           <Icon className="size-4" />
         </div>
       </div>
@@ -46,8 +52,8 @@ function SuccessRing({ rate }: { rate: number }) {
       <svg viewBox="0 0 120 120" className="size-full -rotate-90">
         <defs>
           <linearGradient id="ring" x1="0" x2="1">
-            <stop offset="0%" stopColor="var(--primary)" />
-            <stop offset="100%" stopColor="oklch(0.67 0.25 330)" />
+            <stop offset="0%" stopColor="var(--chart-1)" />
+            <stop offset="100%" stopColor="var(--success)" />
           </linearGradient>
         </defs>
         <circle cx="60" cy="60" r={r} fill="none" stroke="var(--muted)" strokeWidth="10" />

@@ -1,5 +1,6 @@
 /** App-level building blocks shared by every module. shadcn primitives live in `./ui/*`. */
 export { AnimatedNumber } from './animated-number'
+export { BrandMark } from './brand-mark'
 export { EmptyState } from './empty-state'
 export { ErrorBoundary } from './error-boundary'
 export { LangCode } from './lang-code'

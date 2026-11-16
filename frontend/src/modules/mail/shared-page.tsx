@@ -1,9 +1,10 @@
+import { BrandMark } from '@/shared/components'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
-import { Eye, Hexagon, LinkIcon } from 'lucide-react'
+import { Eye, LinkIcon } from 'lucide-react'
 import { useSession } from '@/core/auth'
 import { describeError } from '@/core/i18n/errors'
 import { LanguageSwitcher } from '@/shared/components/language-switcher'
@@ -75,9 +76,7 @@ export default function SharedInboxPage() {
     <div className="relative min-h-screen">
       <div aria-hidden className="pointer-events-none absolute inset-0 bg-aurora" />
       <header className="relative flex h-16 items-center gap-3 border-b bg-background/70 px-4 backdrop-blur-xl sm:px-6">
-        <span className="grid size-9 place-items-center rounded-xl bg-linear-to-br from-primary to-fuchsia-500 text-white shadow-lg shadow-primary/30">
-          <Hexagon className="size-[18px]" strokeWidth={2.5} />
-        </span>
+        <BrandMark className="size-9" />
         <div className="min-w-0 leading-tight">
           <div className="truncate text-sm font-semibold">{t('mail.guest.title')}</div>
           <Badge variant="outline" className="mt-0.5 gap-1 text-[10px] text-muted-foreground">

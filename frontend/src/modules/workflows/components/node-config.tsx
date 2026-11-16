@@ -19,7 +19,7 @@ type KV = { key: string; value: unknown }
 const NONE = '__none__' // Radix Select can't hold an empty value
 
 const textareaClass =
-  'w-full min-h-[72px] rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-xs outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 dark:bg-input/30'
+  'w-full min-h-[72px] rounded-[10px] border-2 border-input bg-white/60 px-3 py-2 text-sm outline-none placeholder:text-muted-foreground focus-visible:border-foreground focus-visible:ring-4 focus-visible:ring-primary/25 dark:bg-black/35 dark:focus-visible:border-primary dark:focus-visible:ring-primary/15'
 
 const asText = (v: unknown) => (v === undefined || v === null ? '' : typeof v === 'string' ? v : JSON.stringify(v))
 

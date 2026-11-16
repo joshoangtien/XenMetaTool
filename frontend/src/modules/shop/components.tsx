@@ -24,6 +24,7 @@ export function StatCard({
   tone = 'bg-primary',
   loading,
   className,
+  brut,
 }: {
   label: string
   value: ReactNode
@@ -32,22 +33,35 @@ export function StatCard({
   tone?: string
   loading?: boolean
   className?: string
+  /** thẻ nổi bật kiểu "brut": nền xanh chanh, viền + bóng đổ đen */
+  brut?: boolean
 }) {
   return (
     <MotionCard
       variants={item}
       whileHover={{ y: -3 }}
       transition={{ type: 'spring', stiffness: 400, damping: 28 }}
-      className={cn('group relative gap-0 overflow-hidden rounded-2xl p-5 shadow-soft', className)}
+      className={cn(
+        'group relative gap-0 overflow-hidden rounded-2xl p-5 shadow-soft',
+        brut &&
+          'border-2 border-black bg-primary text-primary-foreground shadow-brut backdrop-blur-none [&_.text-destructive]:text-primary-foreground [&_.text-muted-foreground]:text-primary-foreground/75 [&_.text-success]:font-semibold [&_.text-success]:text-primary-foreground',
+        className,
+      )}
     >
-      <div className={cn('absolute -top-10 -right-10 size-32 rounded-full opacity-0 blur-3xl transition-opacity duration-500 group-hover:opacity-30', tone)} />
+      {!brut && <div className={cn('absolute -top-10 -right-10 size-32 rounded-full opacity-0 blur-3xl transition-opacity duration-500 group-hover:opacity-30', tone)} />}
       <div className="flex items-center justify-between gap-3">
         <span className="text-sm text-muted-foreground">{label}</span>
-        <div className={cn('grid size-9 shrink-0 place-items-center rounded-xl text-white shadow-md', tone)}>
+        <div
+          className={cn(
+            'grid size-9 shrink-0 place-items-center rounded-xl border-2 border-black shadow-[2px_2px_0_0_#000]',
+            brut ? 'bg-black text-primary' : tone,
+            !brut && (tone === 'bg-primary' ? 'text-primary-foreground' : 'text-white'),
+          )}
+        >
           <Icon className="size-4" />
         </div>
       </div>
-      {loading ? <Skeleton className="mt-4 h-9 w-24 rounded-lg" /> : <div className="mt-4 text-2xl font-semibold tracking-tight tabular-nums">{value}</div>}
+      {loading ? <Skeleton className="mt-4 h-9 w-24 rounded-lg" /> : <div className="mt-4 text-3xl font-semibold tracking-tighter tabular-nums">{value}</div>}
       {hint && !loading && <div className="mt-1 text-xs text-muted-foreground">{hint}</div>}
     </MotionCard>
   )
@@ -67,7 +81,7 @@ export function SectionCard({ title, actions, children, className, bodyClassName
     <MotionCard variants={item} className={cn('gap-0 overflow-hidden rounded-2xl py-0 shadow-soft', className)}>
       {(title || actions) && (
         <div className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3">
-          <div className="text-sm font-medium">{title}</div>
+          <div className={cn('min-w-0', typeof title === 'string' ? 'label-mono text-muted-foreground' : 'text-sm font-medium')}>{title}</div>
           {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
         </div>
       )}
@@ -185,7 +199,7 @@ export function ColumnChart({
               {bh > 0 && (
                 <path
                   d={`M${x},${8 + plotH} V${y + r} Q${x},${y} ${x + r},${y} H${x + bw - r} Q${x + bw},${y} ${x + bw},${y + r} V${8 + plotH} Z`}
-                  fill="var(--primary)"
+                  fill="var(--chart-1)"
                   opacity={hover === null || hover === i ? 1 : 0.45}
                 />
               )}
@@ -240,7 +254,7 @@ export function BarList({ data, format }: { data: { label: string; value: number
             <span className="shrink-0 font-medium tabular-nums">{format(d.value)}</span>
           </div>
           <div className="h-2 overflow-hidden rounded-full bg-muted">
-            <motion.div className="h-full rounded-full bg-primary" initial={{ width: 0 }} animate={{ width: `${(d.value / max) * 100}%` }} transition={{ duration: 0.6, ease: [0.16, 1, 0.3, 1] }} />
+            <motion.div className="h-full rounded-full bg-chart-1" initial={{ width: 0 }} animate={{ width: `${(d.value / max) * 100}%` }} transition={{ duration: 0.6, ease: [0.16, 1, 0.3, 1] }} />
           </div>
         </li>
       ))}
@@ -262,7 +276,7 @@ export function SettingRow({ title, hint, control }: { title: ReactNode; hint?: 
 }
 
 const textareaClass =
-  'w-full min-h-[96px] rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-xs outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:opacity-50 dark:bg-input/30'
+  'w-full min-h-[96px] rounded-[10px] border-2 border-input bg-white/60 px-3 py-2 text-sm outline-none placeholder:text-muted-foreground focus-visible:border-foreground focus-visible:ring-4 focus-visible:ring-primary/25 disabled:opacity-50 dark:bg-black/35 dark:focus-visible:border-primary dark:focus-visible:ring-primary/15'
 
 export function Textarea({ className, ...props }: ComponentProps<'textarea'>) {
   return <textarea className={cn(textareaClass, className)} {...props} />

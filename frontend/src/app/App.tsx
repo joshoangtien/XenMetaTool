@@ -41,7 +41,7 @@ export default function App() {
       <Sidebar collapsed={collapsed || narrow} onToggle={narrow ? undefined : toggle} />
       <div className="relative flex min-w-0 flex-1 flex-col">
         <div aria-hidden className="pointer-events-none absolute inset-0 bg-aurora" />
-        <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-80 bg-grid opacity-60" />
+        <div aria-hidden className="pointer-events-none absolute inset-0 bg-grain" />
         <Header onSearch={() => setCommandOpen(true)} />
         <main className="relative flex-1 overflow-auto">
           <AnimatePresence mode="wait">

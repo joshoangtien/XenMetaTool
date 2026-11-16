@@ -13,7 +13,7 @@ function readStored(): Theme {
   } catch {
     /* storage unavailable */
   }
-  return 'system'
+  return 'dark' // giao diện "Shop Control" mặc định nền tối; người dùng vẫn chọn sáng/theo hệ thống được
 }
 
 function apply(resolved: Resolved, animate: boolean) {

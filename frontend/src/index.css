@@ -1,78 +1,91 @@
 @import 'tailwindcss';
 @import 'tw-animate-css';
-@import '@fontsource-variable/geist';
-@import '@fontsource-variable/geist-mono';
+@import '@fontsource-variable/space-grotesk';
+@import '@fontsource-variable/jetbrains-mono';
 
 @custom-variant dark (&:is(.dark *));
 
-/* ---------- design tokens ---------- */
+/* ---------- design tokens ----------
+   Phong cách "Shop Control" (web admin cũ của bot): Bento · Glass · Brutal.
+   Tối là mặc định; nền kem cho chế độ sáng. Điểm nhấn xanh chanh, viền + bóng đổ đen đặc. */
 :root {
-  --radius: 0.875rem;
+  --radius: 1rem;
 
-  --background: oklch(0.985 0.002 286);
-  --foreground: oklch(0.2 0.012 286);
-  --card: oklch(1 0 0);
+  --background: #f3f2ee;
+  --foreground: #0a0a0c;
+  --card: rgb(255 255 255 / 0.72);
   --card-foreground: var(--foreground);
-  --popover: oklch(1 0 0);
+  --popover: #ffffff;
   --popover-foreground: var(--foreground);
-  --primary: oklch(0.56 0.22 285);
-  --primary-foreground: oklch(0.99 0 0);
-  --secondary: oklch(0.955 0.006 286);
-  --secondary-foreground: oklch(0.27 0.015 286);
-  --muted: oklch(0.955 0.005 286);
-  --muted-foreground: oklch(0.52 0.016 286);
-  --accent: oklch(0.95 0.02 285);
-  --accent-foreground: oklch(0.36 0.12 285);
-  --destructive: oklch(0.6 0.22 25);
-  --success: oklch(0.62 0.16 155);
-  --warning: oklch(0.74 0.16 70);
-  --info: oklch(0.62 0.15 235);
-  --border: oklch(0.915 0.006 286);
-  --input: oklch(0.9 0.006 286);
-  --ring: oklch(0.56 0.22 285 / 0.5);
+  --primary: #d4ff3a;
+  --primary-foreground: #0a0a0c;
+  --primary-text: oklch(0.5 0.14 128); /* chữ màu nhấn trên nền sáng (xanh chanh không đọc được trên kem) */
+  --chart-1: oklch(0.72 0.19 128); /* cột/thanh biểu đồ: đậm hơn xanh chanh để đủ tương phản trên nền sáng */
+  --secondary: rgb(10 10 12 / 0.06);
+  --secondary-foreground: var(--foreground);
+  --muted: rgb(10 10 12 / 0.05);
+  --muted-foreground: #5d5c56;
+  --accent: rgb(10 10 12 / 0.07);
+  --accent-foreground: var(--foreground);
+  --destructive: #d03b3b;
+  --success: #0c8a0c;
+  --warning: #b97a00;
+  --info: #1f6fd1;
+  --border: rgb(10 10 12 / 0.14);
+  --border-strong: #0a0a0c;
+  --input: rgb(10 10 12 / 0.18);
+  --ring: rgb(10 10 12 / 0.55);
 
-  --sidebar: oklch(0.975 0.003 286);
+  --sidebar: rgb(243 242 238 / 0.72);
   --sidebar-foreground: var(--foreground);
-  --sidebar-border: var(--border);
+  --sidebar-border: var(--border-strong);
 
-  --glow: oklch(0.56 0.22 285 / 0.14);
-  --shadow-soft: 0 1px 2px oklch(0.2 0.02 286 / 0.04), 0 8px 24px -12px oklch(0.2 0.02 286 / 0.12);
+  --glow: #6d5dfc;
+  --glow-2: #00c2a8;
+  --glow-3: #ff5d8f;
+  --blob-opacity: 0.18;
+  --brut: #0a0a0c;
+  --shadow-soft: 0 1px 2px rgb(10 10 12 / 0.05), 0 18px 40px -26px rgb(10 10 12 / 0.35);
 }
 
 .dark {
-  --background: oklch(0.145 0.008 286);
-  --foreground: oklch(0.96 0.004 286);
-  --card: oklch(0.18 0.009 286);
+  --background: #07080b;
+  --foreground: #f3f2ee;
+  --card: rgb(255 255 255 / 0.055);
   --card-foreground: var(--foreground);
-  --popover: oklch(0.2 0.01 286);
+  --popover: #111217;
   --popover-foreground: var(--foreground);
-  --primary: oklch(0.66 0.2 285);
-  --primary-foreground: oklch(0.99 0 0);
-  --secondary: oklch(0.24 0.01 286);
+  --primary: #d4ff3a;
+  --primary-foreground: #0a0a0c;
+  --primary-text: #d4ff3a;
+  --chart-1: #d4ff3a;
+  --secondary: rgb(255 255 255 / 0.09);
   --secondary-foreground: var(--foreground);
-  --muted: oklch(0.23 0.01 286);
-  --muted-foreground: oklch(0.68 0.014 286);
-  --accent: oklch(0.27 0.04 285);
-  --accent-foreground: oklch(0.9 0.06 285);
-  --destructive: oklch(0.66 0.2 22);
-  --success: oklch(0.72 0.15 155);
-  --warning: oklch(0.8 0.15 75);
-  --info: oklch(0.72 0.13 235);
-  --border: oklch(1 0 0 / 0.08);
-  --input: oklch(1 0 0 / 0.12);
-  --ring: oklch(0.66 0.2 285 / 0.55);
+  --muted: rgb(255 255 255 / 0.07);
+  --muted-foreground: #a3a29a;
+  --accent: rgb(255 255 255 / 0.09);
+  --accent-foreground: var(--foreground);
+  --destructive: #e5484d;
+  --success: #4ed34e;
+  --warning: #fab219;
+  --info: #6aa9f0;
+  --border: rgb(255 255 255 / 0.13);
+  --border-strong: #f3f2ee;
+  --input: rgb(255 255 255 / 0.16);
+  --ring: rgb(212 255 58 / 0.6);
 
-  --sidebar: oklch(0.165 0.009 286);
+  --sidebar: rgb(7 8 11 / 0.55);
   --sidebar-foreground: var(--foreground);
-  --sidebar-border: var(--border);
+  --sidebar-border: var(--border-strong);
 
-  --glow: oklch(0.66 0.2 285 / 0.18);
-  --shadow-soft: 0 1px 2px oklch(0 0 0 / 0.3), 0 12px 32px -16px oklch(0 0 0 / 0.6);
+  --blob-opacity: 0.32;
+  --brut: #000000;
+  --shadow-soft: 0 24px 60px -30px rgb(0 0 0 / 0.9);
 }
 
 @theme inline {
-  --font-sans: 'Geist Variable', system-ui, sans-serif;
-  --font-mono: 'Geist Mono Variable', ui-monospace, monospace;
+  --font-sans: 'Space Grotesk Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono Variable', ui-monospace, SFMono-Regular, Menlo, monospace;
 
   --radius-sm: calc(var(--radius) - 6px);
   --radius-md: calc(var(--radius) - 4px);
@@ -88,6 +101,10 @@
   --color-popover-foreground: var(--popover-foreground);
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
+  --color-primary-text: var(--primary-text);
+  --color-chart-1: var(--chart-1);
+  --color-border-strong: var(--border-strong);
+  --color-brut: var(--brut);
   --color-secondary: var(--secondary);
   --color-secondary-foreground: var(--secondary-foreground);
   --color-muted: var(--muted);
@@ -106,6 +123,9 @@
   --color-sidebar-border: var(--sidebar-border);
 
   --shadow-soft: var(--shadow-soft);
+  --shadow-brut: 4px 4px 0 0 var(--brut);
+  --shadow-brut-lg: 6px 6px 0 0 var(--brut);
+  --shadow-brut-accent: 5px 5px 0 0 var(--primary);
 }
 
 @layer base {
@@ -122,7 +142,16 @@
   }
   body {
     @apply bg-background font-sans text-foreground antialiased;
-    font-feature-settings: 'ss01', 'cv11';
+    font-size: 15px;
+    overflow-x: clip;
+  }
+  :focus-visible {
+    outline: 3px solid var(--primary);
+    outline-offset: 2px;
+  }
+  /* chữ màu nhấn: trên nền sáng dùng xanh chanh đậm để đọc được */
+  .text-primary {
+    color: var(--primary-text);
   }
   /* smooth colour swap when the theme changes */
   html.theme-transition,
@@ -153,11 +182,27 @@
   }
 }
 
-/* soft aurora behind the main area */
+/* nền "Shop Control": 3 đốm màu trôi chậm + hạt nhiễu (tắt khi người dùng giảm chuyển động) */
 @utility bg-aurora {
   background-image:
-    radial-gradient(60rem 30rem at 85% -10%, var(--glow), transparent 60%),
-    radial-gradient(40rem 24rem at -10% 110%, oklch(0.7 0.15 200 / 0.08), transparent 60%);
+    radial-gradient(46vmax 46vmax at 0% 0%, color-mix(in srgb, var(--glow) calc(var(--blob-opacity) * 100%), transparent), transparent 70%),
+    radial-gradient(46vmax 46vmax at 100% 100%, color-mix(in srgb, var(--glow-2) calc(var(--blob-opacity) * 100%), transparent), transparent 70%),
+    radial-gradient(30vmax 30vmax at 55% 40%, color-mix(in srgb, var(--glow-3) calc(var(--blob-opacity) * 55%), transparent), transparent 70%);
+  background-size: 140% 140%;
+  animation: aurora-drift 26s cubic-bezier(0.22, 1, 0.36, 1) infinite alternate;
+}
+@keyframes aurora-drift {
+  from {
+    background-position: 0% 0%;
+  }
+  to {
+    background-position: 100% 100%;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bg-aurora {
+    animation: none;
+  }
 }
 
 @utility bg-grid {
@@ -166,4 +211,19 @@
     linear-gradient(to bottom, var(--border) 1px, transparent 1px);
   background-size: 32px 32px;
   mask-image: radial-gradient(ellipse at top, black 20%, transparent 70%);
+}
+
+/* hạt nhiễu phủ toàn trang (rất nhẹ) */
+@utility bg-grain {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  opacity: 0.06;
+}
+
+/* nhãn kiểu mono in hoa (eyebrow, tiêu đề thẻ, đầu bảng) */
+@utility label-mono {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
 }

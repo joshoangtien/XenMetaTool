@@ -53,6 +53,7 @@ export default function ShopOverview() {
             )
           }
           icon={TrendingUp}
+          brut
         />
         <StatCard
           loading={loading}
