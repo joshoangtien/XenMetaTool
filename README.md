@@ -55,7 +55,7 @@ pnpm setup        # cài dependency của root, frontend và backend
 ### A. Không dùng Docker (SQLite, không cần cài gì thêm)
 
 ```bash
-pnpm dev          # app desktop (dev): cửa sổ Tauri trỏ vào Vite; chạy backend riêng bằng `pnpm backend`
+pnpm dev          # app desktop (dev): mở server https://shop.xenmeta.com; XENMETA_DEV_LOCAL=1 để dùng Vite + `pnpm backend` trên máy
 ```
 
 Hoặc chỉ chạy bản web, mỗi lệnh ở một terminal:

@@ -141,10 +141,12 @@ pub fn run() {
         )?;
       }
       let server = server_url(app.handle());
-      // dev (`pnpm dev`): trang từ Vite (proxy /api tới backend chạy riêng: `pnpm backend`),
-      // trừ khi đặt XENMETA_SERVER_URL để thử thẳng với server.
-      let use_local = cfg!(debug_assertions) && std::env::var("XENMETA_SERVER_URL").is_err();
+      // Mặc định (cả `pnpm dev`): mở thẳng server. Phát triển giao diện với backend trên máy:
+      // đặt XENMETA_DEV_LOCAL=1 (trang từ Vite, /api proxy tới `pnpm backend` ở cổng 18600).
+      let use_local =
+        cfg!(debug_assertions) && std::env::var("XENMETA_DEV_LOCAL").is_ok_and(|v| v == "1");
       let url = if use_local {
+        log::info!("XenMetaTool desktop → Vite cục bộ (XENMETA_DEV_LOCAL=1)");
         WebviewUrl::App("index.html".into())
       } else {
         // chỉ đúng domain server được gọi lệnh desktop (mở Chrome theo tài khoản, copy)
@@ -156,9 +158,9 @@ pub fn run() {
             .permission("opener:default")
             .permission("clipboard-manager:allow-write-text"),
         )?;
+        log::info!("XenMetaTool desktop → {server}");
         WebviewUrl::External(server.parse()?)
       };
-      log::info!("XenMetaTool desktop → {server}");
       WebviewWindowBuilder::new(app, "main", url)
         .title("XenMetaTool")
         .inner_size(1280.0, 800.0)
