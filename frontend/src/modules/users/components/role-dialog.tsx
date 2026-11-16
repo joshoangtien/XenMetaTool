@@ -5,6 +5,7 @@ import { Checkbox } from '@/shared/components/ui/checkbox'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/shared/components/ui/dialog'
 import { Input } from '@/shared/components/ui/input'
 import { Label } from '@/shared/components/ui/label'
+import { menusForPermission } from '@/core/menus'
 import { groupPermissions, type PermissionRow, type RoleRow } from '../api'
 
 export type RoleForm = { name: string; description: string; permissions: string[] }
@@ -60,6 +61,7 @@ export function RoleDialog({ role, permissions, pending, onClose, onSubmit }: Pr
           </div>
           <div className="grid gap-3">
             <Label>{t('users.roles.permissions')}</Label>
+            <p className="-mt-1 text-xs text-muted-foreground">{t('users.roles.menusHint')}</p>
             {groupPermissions(permissions).map(([mod, perms]) => {
               const codes = perms.map((p) => p.code)
               const all = codes.every((c) => form.selected.has(c))
@@ -83,6 +85,11 @@ export function RoleDialog({ role, permissions, pending, onClose, onSubmit }: Pr
                         <span>
                           <span className="font-mono">{p.code}</span>
                           <span className="block text-muted-foreground">{p.description}</span>
+                          {menusForPermission(p.code).length > 0 && (
+                            <span className="mt-0.5 block font-medium text-primary">
+                              {t('users.roles.opensMenu', { menus: menusForPermission(p.code).map((m) => t(`${m.id}.title` as 'users.title')).join(', ') })}
+                            </span>
+                          )}
                         </span>
                       </label>
                     ))}

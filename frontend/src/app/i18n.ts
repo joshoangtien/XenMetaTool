@@ -1,4 +1,5 @@
 import { initI18n, type coreMessages } from '@/core/i18n'
+import { setMenus } from '@/core/menus'
 import { modules } from '@/modules'
 import type { AccountsMessages } from '@/modules/accounts'
 import type { AuthMessages } from '@/modules/auth'
@@ -46,3 +47,10 @@ declare module 'i18next' {
 }
 
 export const i18n = initI18n(Object.fromEntries(modules.map((m) => [m.id, m.i18n])))
+
+// bảng menu → quyền cho màn Vai trò (cùng nguồn với việc ẩn menu/route)
+setMenus(
+  modules.flatMap((m) =>
+    m.nav ? [{ id: m.id, permission: 'permission' in m ? m.permission : undefined, group: m.nav.group, order: m.nav.order }] : [],
+  ),
+)

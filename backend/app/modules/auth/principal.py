@@ -146,6 +146,7 @@ def require_permission(*required: str):
             raise HTTPException(status.HTTP_403_FORBIDDEN, f"Missing permission: {', '.join(missing)}")
         return p
 
+    check.required_permissions = required  # type: ignore[attr-defined]  # đọc bởi test rà quyền (tests/test_permissions_audit.py)
     return check
 
 

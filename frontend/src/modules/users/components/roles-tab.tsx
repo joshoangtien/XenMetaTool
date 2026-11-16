@@ -10,6 +10,7 @@ import { Button } from '@/shared/components/ui/button'
 import { Skeleton } from '@/shared/components/ui/skeleton'
 import { userKeys, usersApi, type RoleRow } from '../api'
 import { RoleDialog, type RoleForm } from './role-dialog'
+import { menusForGrants } from '@/core/menus'
 
 export function RolesTab() {
   const { t } = useTranslation()
@@ -88,6 +89,16 @@ export function RolesTab() {
                       </Badge>
                     ))
                   )}
+                </div>
+                <div className="border-t pt-2">
+                  <div className="mb-1 label-mono text-muted-foreground">{t('users.roles.menus')}</div>
+                  <div className="flex flex-wrap gap-1">
+                    {menusForGrants(r.permissions).map((m) => (
+                      <Badge key={m.id} variant="secondary" className="font-sans text-[11px]">
+                        {t(`${m.id}.title` as 'users.title')}
+                      </Badge>
+                    ))}
+                  </div>
                 </div>
                 {writable && (
                   <div className="mt-auto flex justify-end gap-1">

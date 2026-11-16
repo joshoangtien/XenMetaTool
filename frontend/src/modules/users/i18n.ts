@@ -55,7 +55,10 @@ const vi = {
     deleteConfirm: 'Xoá vai trò {{name}}? Người dùng đang có vai trò này sẽ mất các quyền tương ứng.',
     deleted: 'Đã xoá vai trò',
     adminLocked: 'Vai trò admin luôn có toàn quyền và không thể chỉnh sửa.',
-    module: { accounts: 'Tài khoản', tasks: 'Tác vụ', settings: 'Cài đặt', users: 'Người dùng', roles: 'Vai trò', licenses: 'License key', mail: 'Hộp thư tạm' },
+    module: { accounts: 'Tài khoản', tasks: 'Tác vụ', settings: 'Cài đặt', users: 'Người dùng', roles: 'Vai trò', licenses: 'License key', mail: 'Hộp thư tạm', workflows: 'Workflows', shop: 'Shop bán hàng' },
+    menus: 'Menu được dùng',
+    opensMenu: 'Mở menu: {{menus}}',
+    menusHint: 'Menu chỉ hiện khi vai trò có quyền tương ứng; API cũng kiểm tra lại quyền nên vào thẳng đường dẫn cũng bị chặn.',
   },
 }
 
@@ -117,7 +120,10 @@ const en: UsersMessages = {
     deleteConfirm: 'Delete role {{name}}? Users with this role lose its permissions.',
     deleted: 'Role deleted',
     adminLocked: 'The admin role always has full access and cannot be edited.',
-    module: { accounts: 'Accounts', tasks: 'Tasks', settings: 'Settings', users: 'Users', roles: 'Roles', licenses: 'License keys', mail: 'Temp mail' },
+    module: { accounts: 'Accounts', tasks: 'Tasks', settings: 'Settings', users: 'Users', roles: 'Roles', licenses: 'License keys', mail: 'Temp mail', workflows: 'Workflows', shop: 'Shop' },
+    menus: 'Menus available',
+    opensMenu: 'Opens: {{menus}}',
+    menusHint: 'A menu only shows when the role has its permission; the API checks again, so opening the URL directly is blocked too.',
   },
 }
 
@@ -177,7 +183,10 @@ const zh: UsersMessages = {
     deleteConfirm: '删除角色 {{name}}？拥有该角色的用户将失去相应权限。',
     deleted: '角色已删除',
     adminLocked: '管理员角色始终拥有全部权限，无法编辑。',
-    module: { accounts: '账号', tasks: '任务', settings: '设置', users: '用户', roles: '角色', licenses: '许可证密钥', mail: '临时邮箱' },
+    module: { accounts: '账号', tasks: '任务', settings: '设置', users: '用户', roles: '角色', licenses: '许可证密钥', mail: '临时邮箱', workflows: '工作流', shop: '商店' },
+    menus: '可用菜单',
+    opensMenu: '开放菜单：{{menus}}',
+    menusHint: '只有拥有对应权限的角色才会看到菜单；接口也会再次校验，直接打开链接同样会被拦截。',
   },
 }
 
