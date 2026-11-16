@@ -290,6 +290,23 @@ docker compose --profile shop up -d --build
   healthcheck; không mở cổng ra ngoài. Webhook SePay, `/blog` và trang quản trị do backend phục vụ.
 - aiogram 3.31 yêu cầu `pydantic < 2.14` nên backend dùng pydantic 2.13.
 
+### Chuyển chính thức trên NUC (bot cũ → XenMetaTool)
+
+Script `deploy/nuc-cutover.sh` làm trọn các bước, chỉ đọc database bot cũ và hỏi `yes` trước bước ghi:
+
+```bash
+cd ~/xenmetatool                      # repo này trên NUC
+OLD_DIR=~/telegram-bot ./deploy/nuc-cutover.sh prepare    # tạo .env (production, https://shop.xenmeta.com) + bot.env từ .env bot cũ
+OLD_DIR=~/telegram-bot ./deploy/nuc-cutover.sh rehearse   # backup + chạy thử chuyển dữ liệu; bot cũ vẫn chạy
+OLD_DIR=~/telegram-bot ./deploy/nuc-cutover.sh cutover    # tắt bot cũ, backup cuối, chuyển thật, chép file upload, bật stack mới
+```
+
+Sau đó đổi Cloudflare Tunnel của `shop.xenmeta.com` từ `localhost:3400` sang `localhost:8080`. SePay không cần đổi:
+đường cũ `/webhook/payment/sepay` được chuyển tiếp. Có lỗi thì chạy `./deploy/nuc-cutover.sh rollback` (bật lại bot cũ).
+Backup nằm ở `~/xenmeta-backups/<thời gian>-cutover/` (dump database, file upload, .env cũ).
+Muốn chuyển cả dữ liệu app desktop: thêm `XENMETA_SQLITE=/đường/dẫn/xenmeta.db XENMETA_SECRET_KEY_FILE=/đường/dẫn/secret.key`
+từ bước `prepare`.
+
 ### Chuyển dữ liệu cũ vào database chung
 
 Chạy **trước** lần khởi động server đầu tiên, trên database Postgres mới tạo (`XENMETA_DATABASE_URL`):
