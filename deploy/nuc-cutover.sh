@@ -149,7 +149,8 @@ backup_old() { # backup_old TAG -> in đường dẫn file dump
   chmod 700 "$BACKUP_DIR" "$dir"
   old exec -T db pg_dump -U bot -d bot -Fc </dev/null >"$dir/bot.dump"
   vol="$(old_data_volume)"
-  docker run --rm -v "$vol":/from:ro -v "$dir":/to alpine tar czf /to/bot-data.tgz -C /from . </dev/null
+  docker run --rm -v "$vol":/from:ro -v "$dir":/to alpine sh -c \
+    "tar czf /to/bot-data.tgz -C /from . && chown $(id -u):$(id -g) /to/bot-data.tgz" </dev/null
   cp "$OLD_DIR/.env" "$dir/bot-old.env"
   chmod 600 "$dir"/*
   echo "$dir/bot.dump"
