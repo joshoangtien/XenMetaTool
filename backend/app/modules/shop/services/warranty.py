@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.shop.db.models import (
     ClaimStatus,
+    DeliveryType,
     Order,
     OrderStatus,
     Product,
@@ -18,7 +19,7 @@ from app.modules.shop.db.models import (
     WarrantyUnit,
 )
 from app.modules.shop.db.repositories import CatalogRepo
-from app.modules.shop.services import stock_files, wallet
+from app.modules.shop.services import stock_files, wallet, xenmeta
 from app.modules.shop.services.errors import OutOfStock, ServiceError
 
 UNIT_LABELS = {
@@ -176,14 +177,18 @@ async def resolve_replace(
         if quantity > 0:
             if order.product_id is None:
                 raise WarrantyError("Sản phẩm đã bị xóa, hãy nhập nội dung thay thế bằng tay")
-            items = await CatalogRepo(session).lock_available_stock(order.product_id, quantity)
-            if len(items) < quantity:
-                raise OutOfStock(available=len(items))
-            now = datetime.now(UTC)
-            for item in items:
-                item.status = StockStatus.SOLD
-                item.order_id = order.id
-                item.sold_at = now
+            product = await CatalogRepo(session).get_product(order.product_id)
+            if product is not None and product.delivery_type == DeliveryType.LICENSE:
+                items = await xenmeta.issue_keys(session, product, order, quantity)  # key mới, gắn vào đơn gốc
+            else:
+                items = await CatalogRepo(session).lock_available_stock(order.product_id, quantity)
+                if len(items) < quantity:
+                    raise OutOfStock(available=len(items))
+                now = datetime.now(UTC)
+                for item in items:
+                    item.status = StockStatus.SOLD
+                    item.order_id = order.id
+                    item.sold_at = now
             contents = [i.content for i in items]
         content = content.strip()
         if content:

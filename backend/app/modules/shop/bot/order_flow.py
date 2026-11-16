@@ -56,7 +56,13 @@ async def announce_paid_order(
         )
         try:
             new_file_id = await deliver(
-                notifier.bot, order.user_id, order.code, [i.content for i in items], product, settings
+                notifier.bot,
+                order.user_id,
+                order.code,
+                [i.content for i in items],
+                product,
+                settings,
+                order_id=order.id,
             )
         except Exception as exc:  # noqa: BLE001 — khách vẫn tải lại được trong mục Đơn hàng
             logger.warning("Không gửi được hàng đơn {} cho {}: {}", order.code, order.user_id, exc)

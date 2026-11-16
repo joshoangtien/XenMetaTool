@@ -56,6 +56,19 @@ def generate(
     return out
 
 
+def plan_expiry(
+    current: str, target: str, user_expires: datetime | None, duration_days: int | None, now: datetime
+) -> datetime | None:
+    """Plan expiry after redeeming: same plan → extend from the current expiry; upgrade → starts now.
+    Shared with the Telegram shop (which redeems keys from the bot)."""
+    if current == target and user_expires is None:
+        return None  # already lifetime on this plan
+    if duration_days is None:
+        return None
+    base = user_expires if current == target and user_expires and user_expires > now else now
+    return base + timedelta(days=duration_days)
+
+
 def redeem(s: Session, user: User, raw_key: str) -> LicenseRedemption:
     body = keys.normalize(raw_key)
     if body is None:
@@ -84,18 +97,7 @@ def redeem(s: Session, user: User, raw_key: str) -> LicenseRedemption:
         s.rollback()
         raise INVALID
 
-    # same plan → extend from the current expiry; upgrade → starts now
-    if key.duration_days is None:
-        expires = None
-    else:
-        base = (
-            user.plan_expires_at
-            if current == target.id and user.plan_expires_at and user.plan_expires_at > now
-            else now
-        )
-        expires = base + timedelta(days=key.duration_days)
-    if current == target.id and user.plan_expires_at is None:
-        expires = None  # already lifetime on this plan
+    expires = plan_expiry(current, target.id, user.plan_expires_at, key.duration_days, now)
 
     red = LicenseRedemption(
         id=new_id(), key_id=key.id, user_id=user.id, plan=target.id, previous_plan=current, plan_expires_at=expires

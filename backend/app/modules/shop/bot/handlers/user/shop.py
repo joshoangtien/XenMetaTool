@@ -134,7 +134,9 @@ async def show_product(
         price=_price_text(product.price, await events_service.sale_percent(session, product.category_id)),
         stock=available
         if available is not None
-        else (texts.STOCK_DIGITAL if product.delivery_type == DeliveryType.DIGITAL else texts.STOCK_MANUAL),
+        else {DeliveryType.DIGITAL: texts.STOCK_DIGITAL, DeliveryType.LICENSE: texts.STOCK_LICENSE}.get(
+            product.delivery_type, texts.STOCK_MANUAL
+        ),
         warranty=warranty_service.label(product.warranty_unit, product.warranty_value),
         qty_line=_qty_line(product, available),
     )
@@ -414,7 +416,7 @@ async def confirm_purchase(
             )
         )
         new_file_id = await deliver(
-            bot, user.id, order.code, [i.content for i in result.items], result.product, settings
+            bot, user.id, order.code, [i.content for i in result.items], result.product, settings, order_id=order.id
         )
         await remember_file_id(session, result.product, new_file_id)
     else:

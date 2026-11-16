@@ -21,7 +21,7 @@ from app.modules.shop.db.repositories import CatalogRepo, OrderRepo, UserRepo
 from app.modules.shop.services import coupon as coupon_service
 from app.modules.shop.services import events as events_service
 from app.modules.shop.services import referral as referral_service
-from app.modules.shop.services import wallet, warranty
+from app.modules.shop.services import wallet, warranty, xenmeta
 from app.modules.shop.services.errors import (
     InsufficientBalance,
     InvalidQuantity,
@@ -159,7 +159,7 @@ async def purchase(
             raise InsufficientBalance(balance=user.balance, required=total)
 
         now = datetime.now(UTC)
-        is_auto = product.delivery_type in (DeliveryType.STOCK, DeliveryType.DIGITAL)
+        is_auto = product.delivery_type in (DeliveryType.STOCK, DeliveryType.DIGITAL, DeliveryType.LICENSE)
         order = Order(
             code=random_code("DH"),
             user_id=user_id,
@@ -178,6 +178,8 @@ async def purchase(
             warranty.activate(order, now)
         session.add(order)
         await session.flush()
+        if product.delivery_type == DeliveryType.LICENSE:
+            items = await xenmeta.issue_keys(session, product, order, quantity)
 
         if total > 0:
             await wallet.change_balance(
@@ -252,6 +254,9 @@ async def cancel_order(session: AsyncSession, order_id: int, reason: str | None 
             )
             refunded = order.total
             await referral_service.clawback_order(session, order.id)
+        product = await CatalogRepo(session).get_product(order.product_id) if order.product_id else None
+        if product is not None and product.delivery_type == DeliveryType.LICENSE:
+            await xenmeta.revoke_order_keys(session, order.id)
         order.status = OrderStatus.CANCELLED
         order.note = reason
         await session.commit()
@@ -355,6 +360,8 @@ async def settle_locked_order(session: AsyncSession, order: Order) -> PurchaseRe
         item.status = StockStatus.SOLD
         item.sold_at = now
     product = await CatalogRepo(session).get_product(order.product_id) if order.product_id else None
+    if product is not None and product.delivery_type == DeliveryType.LICENSE:
+        items = await xenmeta.issue_keys(session, product, order, order.quantity)  # key sinh khi đã trả tiền
     if items or (product is not None and product.delivery_type == DeliveryType.DIGITAL):
         order.status = OrderStatus.COMPLETED
         order.completed_at = now

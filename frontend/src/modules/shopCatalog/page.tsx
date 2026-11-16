@@ -11,7 +11,7 @@ import { Input } from '@/shared/components/ui/input'
 import { Skeleton } from '@/shared/components/ui/skeleton'
 import { money, num, SectionCard, shopApi, shopKeys, ToneBadge, type Category, type Product } from '@/modules/shop'
 import { CategoryForm, LayoutForm, ProductForm } from './forms'
-import { iconLabel } from './lib'
+import { iconLabel, licenseLabel } from './lib'
 import { ProductPanel } from './product-panel'
 
 type Filter = 'all' | 'pinned' | 'none' | number
@@ -24,6 +24,13 @@ function StockMeter({ p, max }: { p: Product; max: number }) {
       <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
         <span>∞ · {t('shop.catalog.soldOnly', { sold: num(p.sold) })}</span>
         <ToneBadge tone="info">{p.file_name ? t('shop.catalog.digitalFile') : t('shop.catalog.digitalBadge')}</ToneBadge>
+      </div>
+    )
+  if (p.delivery_type === 'license')
+    return (
+      <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
+        <span>∞ · {t('shop.catalog.soldOnly', { sold: num(p.sold) })}</span>
+        <ToneBadge tone="primary">{licenseLabel(t, p)}</ToneBadge>
       </div>
     )
   if (p.delivery_type === 'manual')

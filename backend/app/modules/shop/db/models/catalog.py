@@ -57,6 +57,9 @@ class Product(TimestampMixin, Base):
     warranty_value: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     icon: Mapped[str | None] = mapped_column(String(64))
     button_style: Mapped[str | None] = mapped_column(String(16))
+    # LICENSE: gói XenMetaTool (pro/business…) và số ngày của key sinh ra; license_days NULL = trọn đời
+    license_plan: Mapped[str | None] = mapped_column(String(32))
+    license_days: Mapped[int | None] = mapped_column(Integer)
 
     category: Mapped[Category | None] = relationship(back_populates="products", lazy="joined")
 

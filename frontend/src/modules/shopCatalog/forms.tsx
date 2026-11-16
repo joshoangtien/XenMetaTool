@@ -30,7 +30,7 @@ import { cn } from '@/shared/lib/utils'
 const NONE = '__none__' // Radix Select không giữ được giá trị rỗng
 const STYLES = ['', 'primary', 'success', 'danger'] as const
 const UNITS: WarrantyUnit[] = ['none', 'hour', 'day', 'month', 'year', 'lifetime']
-const DELIVERY: DeliveryType[] = ['stock', 'manual', 'digital']
+const DELIVERY: DeliveryType[] = ['stock', 'manual', 'digital', 'license']
 
 function IconFields({ icon, style, onIcon, onStyle }: { icon: string; style: ButtonStyle; onIcon: (v: string) => void; onStyle: (v: ButtonStyle) => void }) {
   const { t } = useTranslation()
@@ -141,6 +141,9 @@ export function CategoryForm({ category, onClose, onDeleted }: { category: Categ
 type ProductDraft = Required<Pick<ProductInput, 'name' | 'price' | 'delivery_type' | 'min_qty' | 'max_qty' | 'sort_order' | 'description' | 'is_active' | 'warranty_unit' | 'warranty_value' | 'once_per_user' | 'is_pinned' | 'button_style'>> & {
   category_id: number | null
   icon: string
+  license_plan: string | null
+  /** chuỗi để ô nhập để trống được (= trọn đời) */
+  license_days: string
 }
 
 export function ProductForm({
@@ -173,7 +176,11 @@ export function ProductForm({
     is_pinned: product?.is_pinned ?? defaults?.is_pinned ?? false,
     icon: product?.icon ?? '',
     button_style: product?.button_style ?? '',
+    license_plan: product?.license_plan ?? null,
+    license_days: product?.license_days != null ? String(product.license_days) : '30',
   })
+  const isLicense = f.delivery_type === 'license'
+  const { data: plans = [] } = useQuery({ queryKey: ['shop', 'license-plans'], queryFn: shopApi.licensePlans, enabled: isLicense })
   const set = <K extends keyof ProductDraft>(k: K, v: ProductDraft[K]) => setF((o) => ({ ...o, [k]: v }))
   const save = useShopMutation((b: ProductInput) => (product ? shopApi.updateProduct(product.id, b) : shopApi.createProduct(b)), {
     invalidate: [shopKeys.products, shopKeys.categories, shopKeys.dashboard],
@@ -181,10 +188,19 @@ export function ProductForm({
     onSuccess: onSaved,
   })
   const noValue = f.warranty_unit === 'none' || f.warranty_unit === 'lifetime'
-  const valid = f.name.trim() && f.price >= 0 && f.min_qty >= 1 && f.max_qty >= f.min_qty
+  const days = f.license_days.trim() ? Number(f.license_days) : null
+  const licenseOk = !isLicense || (!!f.license_plan && (days === null || (Number.isInteger(days) && days >= 1 && days <= 3650)))
+  const valid = f.name.trim() && f.price >= 0 && f.min_qty >= 1 && f.max_qty >= f.min_qty && licenseOk
   const submit = (e?: FormEvent) => {
     e?.preventDefault()
-    if (valid) save.mutate({ ...f, name: f.name.trim(), warranty_value: noValue ? 0 : f.warranty_value })
+    if (!valid) return
+    const { license_days: _d, license_plan, ...rest } = f
+    save.mutate({
+      ...rest,
+      name: f.name.trim(),
+      warranty_value: noValue ? 0 : f.warranty_value,
+      ...(isLicense ? { license_plan, license_days: days } : {}),
+    })
   }
 
   return (
@@ -240,6 +256,36 @@ export function ProductForm({
             </SelectContent>
           </Select>
         </Field>
+        {isLicense && (
+          <>
+            <Field label={t('shop.catalog.licensePlan')}>
+              <Select value={f.license_plan ?? ''} onValueChange={(v) => set('license_plan', v)}>
+                <SelectTrigger className="w-full" aria-invalid={!f.license_plan}>
+                  <SelectValue placeholder="—" />
+                </SelectTrigger>
+                <SelectContent>
+                  {plans.map((p) => (
+                    <SelectItem key={p.id} value={p.id}>
+                      {p.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </Field>
+            <Field label={t('shop.catalog.licenseDays')} hint={t('shop.catalog.licenseDaysHint')} className="sm:col-span-1 lg:col-span-2">
+              <Input
+                type="number"
+                min={1}
+                max={3650}
+                placeholder={t('shop.catalog.lifetime')}
+                value={f.license_days}
+                aria-invalid={!licenseOk}
+                onChange={(e) => set('license_days', e.target.value)}
+              />
+            </Field>
+            <p className="text-xs text-muted-foreground sm:col-span-2 lg:col-span-3">{t('shop.catalog.licenseHint')}</p>
+          </>
+        )}
         <Field label={t('shop.catalog.minQty')}>
           <Input type="number" min={1} value={f.min_qty} onChange={(e) => set('min_qty', Number(e.target.value))} />
         </Field>

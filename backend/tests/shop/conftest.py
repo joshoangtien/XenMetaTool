@@ -34,6 +34,23 @@ async def engine():
 
 
 @pytest.fixture
+async def xenmeta_tables(engine):
+    """Bảng của XenMeta mà shop dùng chung (user, license_key, license_redemption) trên database test của shop."""
+    from sqlmodel import SQLModel
+
+    from app.modules.auth.models import User as XUser
+    from app.modules.licenses.models import LicenseKey, LicenseRedemption
+
+    tables = [XUser.__table__, LicenseKey.__table__, LicenseRedemption.__table__]
+    async with engine.begin() as conn:
+        await conn.run_sync(lambda c: SQLModel.metadata.drop_all(c, tables=tables[::-1]))
+        await conn.run_sync(lambda c: SQLModel.metadata.create_all(c, tables=tables))
+    yield
+    async with engine.begin() as conn:
+        await conn.run_sync(lambda c: SQLModel.metadata.drop_all(c, tables=tables[::-1]))
+
+
+@pytest.fixture
 def sessionmaker(engine) -> async_sessionmaker[AsyncSession]:
     return async_sessionmaker(engine, expire_on_commit=False)
 

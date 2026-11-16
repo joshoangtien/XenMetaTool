@@ -35,8 +35,11 @@ def make_bot_db(path: Path, revision: str = transfer.SHOP_SOURCE_REVISION) -> No
 
     meta = MetaData()
     old_name = {v: k for k, v in transfer.SHOP_TABLES.items()}
+    # cột/bảng XenMetaTool thêm sau khi gộp (bot cũ không có) -> bỏ, để kiểm tra import chịu được
+    added = {"xenmeta_user_id", "license_plan", "license_days"}
     for t in Base.metadata.sorted_tables:
-        transfer._raw_table(t, meta, old_name[t.name])
+        if t.name in old_name:
+            transfer._raw_table(t, meta, old_name[t.name], only={c.name for c in t.columns} - added)
     engine = create_engine(f"sqlite:///{path}")
     meta.create_all(engine)
     with engine.begin() as c:

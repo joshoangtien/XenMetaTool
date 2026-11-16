@@ -42,7 +42,9 @@ def categories(items: list[Category]) -> InlineKeyboardMarkup:
 def category(cat: Category, products: list[Product], stock: dict[int, int]) -> InlineKeyboardMarkup:
     kb = InlineKeyboardBuilder()
     for p in products:
-        left = {DeliveryType.MANUAL: "tay", DeliveryType.DIGITAL: "∞"}.get(p.delivery_type, stock.get(p.id, 0))
+        left = {DeliveryType.MANUAL: "tay", DeliveryType.DIGITAL: "∞", DeliveryType.LICENSE: "∞"}.get(
+            p.delivery_type, stock.get(p.id, 0)
+        )
         kb.button(
             text=f"{'📌' if p.is_pinned else ''}{'🟢' if p.is_active else '⚪️'} {p.name} | {money(p.price)} | {left}",
             callback_data=AdminCB(section="prod", id=p.id),
@@ -61,7 +63,9 @@ def category(cat: Category, products: list[Product], stock: dict[int, int]) -> I
 def uncategorized(products: list[Product], stock: dict[int, int]) -> InlineKeyboardMarkup:
     kb = InlineKeyboardBuilder()
     for p in products:
-        left = {DeliveryType.MANUAL: "tay", DeliveryType.DIGITAL: "∞"}.get(p.delivery_type, stock.get(p.id, 0))
+        left = {DeliveryType.MANUAL: "tay", DeliveryType.DIGITAL: "∞", DeliveryType.LICENSE: "∞"}.get(
+            p.delivery_type, stock.get(p.id, 0)
+        )
         kb.button(
             text=f"{'📌' if p.is_pinned else ''}{'🟢' if p.is_active else '⚪️'} {p.name} | {money(p.price)} | {left}",
             callback_data=AdminCB(section="prod", id=p.id),

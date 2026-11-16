@@ -15,7 +15,7 @@ from app.modules.shop.db.models.enums import (
 from app.modules.shop.db.models.event import AppSetting, CheckIn, Event, GamePrize, GameSpin
 from app.modules.shop.db.models.order import Order, WarrantyClaim
 from app.modules.shop.db.models.post import Post
-from app.modules.shop.db.models.user import User
+from app.modules.shop.db.models.user import LinkToken, User
 from app.modules.shop.db.models.wallet import Payment, Transaction
 
 __all__ = [
@@ -30,6 +30,7 @@ __all__ = [
     "GameSpin",
     "Base",
     "Category",
+    "LinkToken",
     "Coupon",
     "CryptoInvoice",
     "CouponUsage",

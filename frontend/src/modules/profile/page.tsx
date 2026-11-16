@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { motion } from 'motion/react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
-import { BadgeCheck, KeyRound, Laptop, Loader2, LogOut, MailWarning, ShieldCheck, Sparkles, UserRound } from 'lucide-react'
+import { BadgeCheck, KeyRound, Laptop, Loader2, LogOut, MailWarning, Send, ShieldCheck, Sparkles, UserRound } from 'lucide-react'
 import { session, useMe } from '@/core/auth'
 import { describeError } from '@/core/i18n/errors'
 import { dateTime, relativeTime } from '@/shared/lib/format'
@@ -15,6 +15,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/sha
 import { Input } from '@/shared/components/ui/input'
 import { Label } from '@/shared/components/ui/label'
 import { Separator } from '@/shared/components/ui/separator'
+import { TelegramLinkPanel } from '@/modules/shop'
 import { describeAgent, profileApi } from './api'
 
 const MotionCard = motion.create(Card)
@@ -291,6 +292,7 @@ export default function ProfilePage() {
       <div className="space-y-4">
         <ProfileSection />
         <PlanSection />
+        <TelegramLinkPanel wrap={(c) => <Section icon={Send} title={t('shop.link.title')} hint={t('shop.link.hint')}>{c}</Section>} />
         <SecuritySection />
         <SessionsSection />
       </div>

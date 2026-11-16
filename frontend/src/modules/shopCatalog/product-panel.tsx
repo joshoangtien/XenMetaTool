@@ -7,6 +7,7 @@ import { Button } from '@/shared/components/ui/button'
 import { Checkbox } from '@/shared/components/ui/checkbox'
 import { Switch } from '@/shared/components/ui/switch'
 import { Tabs, TabsList, TabsTrigger } from '@/shared/components/ui/tabs'
+import { licenseLabel } from './lib'
 import {
   DropZone,
   fileSize,
@@ -311,6 +312,7 @@ export function ProductPanel({ product: p, onClose, onEdit }: { product: Product
   const [confirm, confirmUi] = useConfirm()
   const isStock = p.delivery_type === 'stock'
   const isDigital = p.delivery_type === 'digital'
+  const isLicense = p.delivery_type === 'license'
   const patch = useShopMutation((b: Partial<Product>) => shopApi.updateProduct(p.id, b), { invalidate: invalidateAll })
   const remove = useShopMutation(() => shopApi.deleteProduct(p.id), { invalidate: invalidateAll, success: t('shop.common.deleted'), onSuccess: onClose })
 
@@ -346,22 +348,27 @@ export function ProductPanel({ product: p, onClose, onEdit }: { product: Product
           <Stat label={t('shop.catalog.priceLabel')} value={money(p.price)} hint={p.warranty_unit !== 'none' ? t('shop.catalog.warrantyShort', { label: p.warranty_label }) : undefined} />
           <Stat
             label={isStock ? t('shop.catalog.stockLabel') : t(`shop.catalog.delivery.${p.delivery_type}`)}
-            value={isStock ? num(p.stock) : isDigital ? '∞' : t('shop.catalog.manualBadge')}
-            hint={t('shop.catalog.soldOnly', { sold: num(p.sold) })}
+            value={isStock ? num(p.stock) : isDigital || isLicense ? '∞' : t('shop.catalog.manualBadge')}
+            hint={
+              isLicense
+                ? `${licenseLabel(t, p)} · ${t('shop.catalog.soldOnly', { sold: num(p.sold) })}`
+                : t('shop.catalog.soldOnly', { sold: num(p.sold) })
+            }
           />
         </div>
         <div className="divide-y rounded-xl border px-4">
           <SettingRow title={t('shop.catalog.onSale')} hint={t('shop.catalog.onSaleHint')} control={<Switch checked={p.is_active} disabled={patch.isPending} onCheckedChange={(v) => patch.mutate({ is_active: v })} />} />
           <SettingRow title={t('shop.catalog.pin')} hint={t('shop.catalog.pinHint')} control={<Switch checked={p.is_pinned} disabled={patch.isPending} onCheckedChange={(v) => patch.mutate({ is_pinned: v })} />} />
         </div>
-        {(isStock || isDigital) && <DeliverySection key={`d${p.id}`} p={p} confirm={confirm} />}
+        {isLicense && <p className="rounded-xl border bg-muted/30 p-3 text-xs text-muted-foreground">{t('shop.catalog.licenseHint')}</p>}
+        {(isStock || isDigital || isLicense) && <DeliverySection key={`d${p.id}`} p={p} confirm={confirm} />}
         {isStock && (
           <>
             <ImportSection p={p} confirm={confirm} />
             <StockList p={p} />
           </>
         )}
-        {!isStock && !isDigital && (
+        {p.delivery_type === 'manual' && (
           <p className="flex items-center gap-2 text-sm text-muted-foreground">
             <ToneBadge tone="muted">{t('shop.catalog.manualBadge')}</ToneBadge> {t('shop.catalog.manualHint')}
           </p>

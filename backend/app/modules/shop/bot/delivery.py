@@ -7,7 +7,7 @@ from loguru import logger
 
 from app.modules.shop.bot import texts
 from app.modules.shop.config import Settings
-from app.modules.shop.db.models import Product
+from app.modules.shop.db.models import DeliveryType, Product
 from app.modules.shop.services import stock_files
 from app.modules.shop.services.files import stored_path
 from app.modules.shop.utils.formatting import esc
@@ -103,10 +103,27 @@ async def deliver(
     contents: list[str],
     product: Product | None,
     settings: Settings,
+    *,
+    order_id: int | None = None,
 ) -> str | None:
-    """Giao trọn đơn: hàng trong kho (nếu có) + nội dung/file của sản phẩm."""
+    """Giao trọn đơn: hàng trong kho (nếu có) + nội dung/file của sản phẩm (+ nút kích hoạt nếu là key XenMeta)."""
     await send_items(bot, chat_id, order_code, contents, settings.delivery_inline_limit)
-    return await send_product_extras(bot, chat_id, product, order_code, settings)
+    file_id = await send_product_extras(bot, chat_id, product, order_code, settings)
+    if product is not None and product.delivery_type == DeliveryType.LICENSE and order_id is not None:
+        await bot.send_message(
+            chat_id, texts.LICENSE_PROMPT.format(code=order_code), reply_markup=activate_key_kb(order_id)
+        )
+    return file_id
+
+
+def activate_key_kb(order_id: int):
+    from aiogram.utils.keyboard import InlineKeyboardBuilder
+
+    from app.modules.shop.bot.callbacks import LicenseCB
+
+    kb = InlineKeyboardBuilder()
+    kb.button(text=texts.BTN_ACTIVATE_KEY, callback_data=LicenseCB(action="act", id=order_id))
+    return kb.as_markup()
 
 
 async def send_bank_qr(message, settings: Settings, amount: int, memo: str, caption: str, reply_markup=None) -> None:

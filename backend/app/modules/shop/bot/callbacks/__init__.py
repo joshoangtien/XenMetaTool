@@ -63,3 +63,10 @@ class BinanceCB(CallbackData, prefix="bnb"):
 
     action: str
     v: int = 0
+
+
+class LicenseCB(CallbackData, prefix="lic"):
+    """Key XenMetaTool: action "act" (id = đơn) kích hoạt 1 key cho tài khoản đã liên kết | "unlink"."""
+
+    action: str
+    id: int = 0

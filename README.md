@@ -217,6 +217,25 @@ Trạng thái:
 - **Giai đoạn 3** xong: API quản trị shop chạy trong backend FastAPI (bên dưới).
 - **Giai đoạn 4** xong: giao diện quản trị shop là các màn React trong XenMetaTool (nhóm menu **Shop bán hàng**);
   web admin aiohttp cũ của bot đã bỏ.
+- **Giai đoạn 5** xong: bán key nâng cấp XenMetaTool qua bot và liên kết Telegram ↔ tài khoản XenMeta (bên dưới).
+
+### Bán key XenMetaTool qua bot
+
+Tạo sản phẩm kiểu giao **Key XenMetaTool** (Kho hàng → Thêm sản phẩm), chọn gói (`pro`, `business`) và số ngày
+(để trống = trọn đời). Khi khách thanh toán (ví hoặc chuyển khoản), mỗi đơn sinh key mới dùng 1 lần vào bảng
+`license_key` (ghi chú `shop-order:<id>`) trong cùng transaction, rồi giao như hàng trong kho: tải lại trong mục Đơn
+hàng, đổi hàng bảo hành thì sinh key mới. Hủy đơn thì key chưa dùng bị thu hồi (gói đã kích hoạt vẫn giữ).
+
+Khách kích hoạt bằng cách dán key ở **Hồ sơ → Gói dịch vụ** của XenMetaTool, hoặc bấm **⚡ Kích hoạt** ngay trong bot
+nếu đã liên kết tài khoản (cùng quy tắc: cùng gói thì cộng dồn ngày, không cho hạ gói). Trang web có thể thấy gói mới
+chậm tối đa 30 giây (bộ nhớ đệm phiên đăng nhập).
+
+### Liên kết Telegram
+
+Ở **Hồ sơ → Liên kết Telegram**, bấm **Liên kết Telegram**: app tạo mã dùng 1 lần (15 phút, chỉ lưu SHA-256) và mở
+`t.me/<bot>?start=link_<mã>`; bot xác nhận là xong (không mở được link thì gửi lệnh `/start link_<mã>` hiện trên trang).
+Mỗi tài khoản XenMeta gắn với 1 Telegram. Gỡ liên kết ở trang Hồ sơ hoặc nút **Gỡ liên kết** trong mục 👤 Tài khoản
+của bot. API `/api/shop/account-link` chỉ cần đăng nhập, không cần quyền `shop.*`.
 
 ### Giao diện quản trị
 

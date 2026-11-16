@@ -95,10 +95,13 @@ class TransferReport:
 # ---------------- tiện ích ----------------
 
 
-def _raw_table(table: Table, metadata: MetaData, name: str | None = None) -> Table:
-    """Bản sao bảng với kiểu mã hóa (TypeDecorator chuyên mã hóa) thay bằng kiểu lưu trữ gốc: đọc/ghi nguyên chuỗi."""
+def _raw_table(table: Table, metadata: MetaData, name: str | None = None, only: set[str] | None = None) -> Table:
+    """Bản sao bảng với kiểu mã hóa (TypeDecorator chuyên mã hóa) thay bằng kiểu lưu trữ gốc: đọc/ghi nguyên chuỗi.
+    `only`: chỉ giữ các cột này (cột bản mới thêm mà nguồn chưa có -> để mặc định ở đích)."""
     cols = []
     for c in table.columns:
+        if only is not None and c.name not in only:
+            continue
         typ = c.type
         if isinstance(typ, TypeDecorator) and type(typ).__name__.startswith("Encrypted"):
             typ = Text() if isinstance(typ.impl, Text) else String()
@@ -233,10 +236,13 @@ def import_shop(source_url: str, dst_engine: Engine, *, dry_run: bool = False) -
             pairs = []
             new_to_old = {v: k for k, v in SHOP_TABLES.items()}
             for d in ShopBase.metadata.sorted_tables:
+                if d.name not in new_to_old:
+                    continue  # bảng chỉ có ở XenMetaTool (vd shop_link_tokens): bot cũ không có dữ liệu
                 old = new_to_old[d.name]
                 if old not in names:
                     raise TransferError(f"Database nguồn thiếu bảng {old}")
-                pairs.append((_raw_table(d, src_meta, old), _raw_table(d, dst_meta)))
+                src_cols = {c["name"] for c in inspect(src).get_columns(old)}
+                pairs.append((_raw_table(d, src_meta, old, only=src_cols), _raw_table(d, dst_meta)))
 
             def body(dst: Connection) -> TransferReport:
                 _ensure_empty(dst, [d for _, d in pairs])

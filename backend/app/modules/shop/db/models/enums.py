@@ -5,6 +5,7 @@ class DeliveryType(enum.StrEnum):
     STOCK = "stock"  # giao tự động từ kho
     MANUAL = "manual"  # admin xử lý và giao tay
     DIGITAL = "digital"  # nội dung cố định (tool/TUT): ai mua cũng nhận cùng 1 nội dung, không giới hạn
+    LICENSE = "license"  # key nâng cấp XenMetaTool: mỗi đơn sinh key mới (gói + số ngày cấu hình trên sản phẩm)
 
 
 class StockStatus(enum.StrEnum):

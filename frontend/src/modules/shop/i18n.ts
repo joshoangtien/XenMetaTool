@@ -481,7 +481,15 @@ const vi = {
     productName: 'Tên sản phẩm',
     price: 'Giá (đ)',
     deliveryType: 'Kiểu giao',
-    delivery: { stock: 'Tự động (kho)', manual: 'Giao tay', digital: 'Nội dung cố định (tool/TUT)' },
+    delivery: { stock: 'Tự động (kho)', manual: 'Giao tay', digital: 'Nội dung cố định (tool/TUT)', license: 'Key XenMetaTool' },
+    licensePlan: 'Gói XenMetaTool',
+    licenseDays: 'Số ngày của key',
+    licenseDaysHint: 'Để trống = trọn đời. Khách mua nhiều key cùng gói thì cộng dồn ngày.',
+    licenseBadge: 'Key XenMetaTool',
+    licenseLabel: '{{plan}} · {{days}}',
+    lifetime: 'trọn đời',
+    daysN: '{{count}} ngày',
+    licenseHint: 'Mỗi đơn sinh key mới (dùng 1 lần) và giao ngay. Khách đã liên kết tài khoản bấm "Kích hoạt" trong bot; hoặc dán key ở mục Key nâng cấp. Hủy đơn thì key chưa dùng bị thu hồi.',
     minQty: 'Mua tối thiểu',
     maxQty: 'Mua tối đa',
     description: 'Mô tả',
@@ -560,6 +568,23 @@ const vi = {
     showStock: 'Hiện tồn kho',
     preview: 'Xem trước',
   },
+  link: {
+    title: 'Liên kết Telegram',
+    hint: 'Gắn tài khoản với bot shop: key mua trong bot kích hoạt thẳng vào tài khoản này',
+    linked: 'Đã liên kết với Telegram {{name}}',
+    notLinked: 'Chưa liên kết',
+    start: 'Liên kết Telegram',
+    openBot: 'Mở bot để xác nhận',
+    manual: 'Hoặc gửi lệnh này cho bot shop:',
+    expires: 'Mã dùng 1 lần, hết hạn lúc {{time}}',
+    done: 'Đã liên kết xong? Bấm Kiểm tra.',
+    check: 'Kiểm tra',
+    unlink: 'Gỡ liên kết',
+    unlinkTitle: 'Gỡ liên kết Telegram',
+    unlinkMsg: 'Bot sẽ không kích hoạt key vào tài khoản này nữa cho tới khi liên kết lại.',
+    unlinked: 'Đã gỡ liên kết',
+    copied: 'Đã sao chép lệnh',
+  },
   overview: {
     month: 'Doanh thu 30 ngày',
     vsPrev: '{{sign}}{{pct}}% so với 30 ngày trước',
@@ -596,7 +621,41 @@ const vi = {
 
 export type ShopMessages = typeof vi
 
-const en: ShopMessages = { ...vi, title: 'Shop overview', subtitle: 'Revenue, orders and to-dos of the Telegram shop' }
-const zh: ShopMessages = { ...vi, title: '商店概览', subtitle: 'Telegram 商店的收入、订单和待办' }
+const en: ShopMessages = {
+  ...vi,
+  title: 'Shop overview',
+  subtitle: 'Revenue, orders and to-dos of the Telegram shop',
+  link: {
+    ...vi.link,
+    title: 'Telegram link',
+    hint: 'Connect the shop bot: keys bought in the bot activate straight into this account',
+    linked: 'Linked to Telegram {{name}}',
+    notLinked: 'Not linked',
+    start: 'Link Telegram',
+    openBot: 'Open the bot to confirm',
+    manual: 'Or send this command to the shop bot:',
+    expires: 'One-time code, expires at {{time}}',
+    check: 'Check',
+    unlink: 'Unlink',
+  },
+}
+const zh: ShopMessages = {
+  ...vi,
+  title: '商店概览',
+  subtitle: 'Telegram 商店的收入、订单和待办',
+  link: {
+    ...vi.link,
+    title: '关联 Telegram',
+    hint: '关联商店机器人：在机器人中购买的密钥可直接激活到此账号',
+    linked: '已关联 Telegram {{name}}',
+    notLinked: '未关联',
+    start: '关联 Telegram',
+    openBot: '打开机器人确认',
+    manual: '或向商店机器人发送此命令：',
+    expires: '一次性代码，{{time}} 过期',
+    check: '检查',
+    unlink: '解除关联',
+  },
+}
 
 export default { vi, en, zh }

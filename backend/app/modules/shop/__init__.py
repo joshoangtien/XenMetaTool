@@ -13,12 +13,12 @@ from fastapi import APIRouter
 
 from app.core.module import Module
 from app.modules.shop import runtime
-from app.modules.shop.api import admin, binance, posts, public
+from app.modules.shop.api import account, admin, binance, posts, public
 from app.modules.shop.api.common import PERMISSIONS
 from app.modules.shop.db import models  # noqa: F401 — đăng ký bảng cho Alembic
 
 router = APIRouter()
-for sub in [*admin.ROUTERS, posts.posts, binance.binance]:
+for sub in [*admin.ROUTERS, posts.posts, binance.binance, account.account]:
     router.include_router(sub)
 
 module = Module(

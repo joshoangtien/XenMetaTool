@@ -69,6 +69,7 @@ from app.modules.shop.services import (
     stock_files,
     wallet,
     warranty,
+    xenmeta,
 )
 from app.modules.shop.services import coupon as coupon_service
 from app.modules.shop.services import events as events_service
@@ -147,6 +148,8 @@ def product_json(p: Product, stock: int = 0, sold: int = 0) -> dict:
         "warranty_label": warranty.label(p.warranty_unit, p.warranty_value),
         "icon": p.icon,
         "button_style": p.button_style,
+        "license_plan": p.license_plan,
+        "license_days": p.license_days,
     }
 
 
@@ -276,6 +279,12 @@ def prize_json(p: GamePrize) -> dict:
 async def me(request: Request, principal: Principal = Depends(get_principal)) -> Response:
     settings = _settings(request)
     return JSONResponse({"user": principal_of(principal), "timezone": settings.timezone})
+
+
+@catalog.get("/license-plans")
+async def license_plans() -> Response:
+    """Gói XenMetaTool bán được qua bot (sản phẩm kiểu license)."""
+    return JSONResponse([{"id": p, "label": p.capitalize()} for p in xenmeta.paid_plans()])
 
 
 @view.get("/dashboard")
@@ -422,7 +431,7 @@ def _apply_product_fields(p: Product, data: dict, *, creating: bool) -> None:
         try:
             p.delivery_type = DeliveryType(data["delivery_type"])
         except ValueError as exc:
-            raise BadRequest("delivery_type phải là stock hoặc manual") from exc
+            raise BadRequest("delivery_type phải là stock, manual, digital hoặc license") from exc
     if "min_qty" in data:
         p.min_qty = _int(data, "min_qty", min_value=1)
     if "max_qty" in data:
@@ -452,6 +461,12 @@ def _apply_product_fields(p: Product, data: dict, *, creating: bool) -> None:
     if "category_id" in data:
         # null/"" = không danh mục
         p.category_id = _int(data, "category_id") if data["category_id"] not in (None, "", 0) else None
+    if "license_plan" in data:
+        p.license_plan = (data["license_plan"] or None) and str(data["license_plan"])
+    if "license_days" in data:
+        p.license_days = _int(data, "license_days", min_value=1) if data["license_days"] not in (None, "", 0) else None
+    if p.delivery_type == DeliveryType.LICENSE:
+        xenmeta.validate_license_product(p.license_plan, p.license_days)
     if (p.min_qty or 1) > (p.max_qty or 100):
         raise BadRequest("min_qty phải ≤ max_qty")
 
@@ -1342,7 +1357,11 @@ async def get_claim(request: Request) -> Response:
         data = claim_json(claim, order, user)
         data["order"]["items"] = [stock_files.label(c) for c in await order_service.delivered_contents(session, order)]
         data["refunded_total"] = await warranty.refunded_total(session, order.id)
-        stock = await CatalogRepo(session).stock_count(order.product_id) if order.product_id else 0
+        product = await CatalogRepo(session).get_product(order.product_id) if order.product_id else None
+        if product is not None and product.delivery_type == DeliveryType.LICENSE:
+            stock = 100  # key sinh mới khi đổi hàng, không giới hạn bởi kho
+        else:
+            stock = await CatalogRepo(session).stock_count(order.product_id) if order.product_id else 0
         data["stock_available"] = stock
         data["history"] = [claim_json(c) for c in await warranty.claims_of_order(session, order.id) if c.id != claim.id]
     return JSONResponse(data)

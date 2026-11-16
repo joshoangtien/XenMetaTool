@@ -10,7 +10,8 @@ from app.modules.shop.bot.keyboards.user import main_menu
 from app.modules.shop.bot.order_flow import local_time
 from app.modules.shop.config import Settings
 from app.modules.shop.db.models import User
-from app.modules.shop.services import referral
+from app.modules.shop.services import referral, xenmeta
+from app.modules.shop.services.errors import ServiceError
 from app.modules.shop.utils.formatting import esc
 
 router = Router(name="user.start")
@@ -27,6 +28,13 @@ async def cmd_start(
     settings: Settings,
 ) -> None:
     await state.clear()
+    # Liên kết tài khoản XenMetaTool: t.me/<bot>?start=link_<mã> (mã tạo ở XenMetaTool → Hồ sơ)
+    if command.args and command.args.startswith(xenmeta.LINK_PREFIX):
+        try:
+            account = await xenmeta.consume_link_token(session, user, command.args.removeprefix(xenmeta.LINK_PREFIX))
+            await message.answer(texts.LINK_OK.format(email=esc(account.email)))
+        except ServiceError as exc:
+            await message.answer(f"⚠️ {esc(str(exc))}")
     welcome = None
     # Link giới thiệu: t.me/<bot>?start=ref_<user_id>. Chỉ ghi nhận khi user mới.
     if is_new_user and command.args and command.args.startswith("ref_"):

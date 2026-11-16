@@ -104,5 +104,5 @@ async def order_download(
     product = await CatalogRepo(session).get_product(order.product_id) if order.product_id else None
     await callback.answer()
     # Nội dung số/gửi kèm luôn lấy bản mới nhất của sản phẩm (tool cập nhật thì khách tải lại là có)
-    new_file_id = await deliver(bot, user.id, order.code, contents, product, settings)
+    new_file_id = await deliver(bot, user.id, order.code, contents, product, settings, order_id=order.id)
     await remember_file_id(session, product, new_file_id)

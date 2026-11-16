@@ -100,11 +100,25 @@ def _detach_module_routers() -> None:
         start,
         topup,
         warranty,
+        xenmeta_link,
     )
     from app.modules.shop.bot.handlers.user import orders as user_orders
 
     admin_mods = (broadcast, catalog, orders, panel, users)
-    user_mods = (account, binance_pay, fallback, game, qr_pay, rewards, shop, start, topup, user_orders, warranty)
+    user_mods = (
+        account,
+        binance_pay,
+        fallback,
+        game,
+        qr_pay,
+        rewards,
+        shop,
+        start,
+        topup,
+        user_orders,
+        warranty,
+        xenmeta_link,
+    )
     for mod in admin_mods + user_mods:
         mod.router._parent_router = None
 

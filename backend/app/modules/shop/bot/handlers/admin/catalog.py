@@ -21,6 +21,7 @@ DELIVERY_LABELS = {
     DeliveryType.STOCK: "Tự động (kho)",
     DeliveryType.MANUAL: "Giao tay",
     DeliveryType.DIGITAL: "Nội dung cố định (tool/TUT)",
+    DeliveryType.LICENSE: "Key XenMetaTool",
 }
 
 
@@ -244,8 +245,10 @@ async def product_action(
         p.is_pinned = not p.is_pinned
         await session.commit()
     elif action == "type":
+        # Key XenMetaTool cần chọn gói/số ngày: chỉ đặt được trên web, ở đây vòng về Tự động (kho)
         order = [DeliveryType.STOCK, DeliveryType.MANUAL, DeliveryType.DIGITAL]
-        p.delivery_type = order[(order.index(p.delivery_type) + 1) % len(order)]
+        idx = order.index(p.delivery_type) if p.delivery_type in order else -1
+        p.delivery_type = order[(idx + 1) % len(order)]
         await session.commit()
         if p.delivery_type == DeliveryType.DIGITAL:
             notice = "ℹ️ Nội dung số: nhập nội dung giao / upload file trên trang quản trị web (/web).\n\n"

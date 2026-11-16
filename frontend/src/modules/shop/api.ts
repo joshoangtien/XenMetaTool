@@ -3,7 +3,7 @@ import { api, apiFetch, ApiError } from '@/core/api'
 
 export type Paged<T> = { items: T[]; total: number; page: number; pages: number }
 
-export type DeliveryType = 'stock' | 'manual' | 'digital'
+export type DeliveryType = 'stock' | 'manual' | 'digital' | 'license'
 export type WarrantyUnit = 'none' | 'hour' | 'day' | 'month' | 'year' | 'lifetime'
 export type OrderStatus = 'awaiting_payment' | 'pending' | 'completed' | 'cancelled' | 'expired'
 export type ButtonStyle = '' | 'primary' | 'success' | 'danger' | null
@@ -33,6 +33,9 @@ export type Product = {
   warranty_label: string
   icon: string | null
   button_style: ButtonStyle
+  /** delivery_type 'license': gói XenMetaTool và số ngày của key (null = trọn đời) */
+  license_plan: string | null
+  license_days: number | null
 }
 export type ProductInput = Partial<Omit<Product, 'id' | 'category' | 'stock' | 'sold' | 'file_name' | 'file_size' | 'warranty_label'>>
 export type StockRow = { id: number; content: string; is_file: boolean; order_id: number | null; created_at: string }
@@ -255,7 +258,17 @@ export async function download(path: string, fallbackName: string) {
   setTimeout(() => URL.revokeObjectURL(url), 30_000)
 }
 
+export type AccountLink = {
+  linked: boolean
+  telegram: { id: number; username: string | null; full_name: string } | null
+  bot_username: string | null
+}
+export type LinkStart = { url: string | null; command: string; expires_at: string }
+
 export const shopApi = {
+  accountLink: () => api<AccountLink>('/shop/account-link'),
+  startAccountLink: () => json<LinkStart>('/shop/account-link', 'POST'),
+  removeAccountLink: () => api<{ ok: boolean; removed: boolean }>('/shop/account-link', { method: 'DELETE' }),
   me: () => api<{ user: { user_id: string; email: string; name: string }; timezone: string }>('/shop/me'),
   dashboard: () => api<Dashboard>('/shop/dashboard'),
 
@@ -280,6 +293,7 @@ export const shopApi = {
   deleteStockItem: (id: number) => api<{ ok: boolean }>(`/shop/stock/${id}`, { method: 'DELETE' }),
   downloadStockItem: (id: number) => download(`/shop/stock/${id}/download`, `item-${id}.txt`),
   layout: () => api<ShopLayout>('/shop/shop-layout'),
+  licensePlans: () => api<{ id: string; label: string }[]>('/shop/license-plans'),
   saveLayout: (b: ShopLayout) => json<ShopLayout>('/shop/shop-layout', 'PUT', b),
 
   // đơn hàng & bảo hành

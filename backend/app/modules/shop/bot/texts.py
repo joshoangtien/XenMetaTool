@@ -95,6 +95,7 @@ DELIVERY_FILE_MISSING = (
     "⚠️ File của sản phẩm tạm thời chưa có, admin đã được báo. Bạn tải lại sau trong 📦 Đơn hàng nhé."
 )
 STOCK_DIGITAL = "∞ (nội dung số)"
+STOCK_LICENSE = "∞ (key XenMetaTool, giao ngay)"
 BTN_BUY_ONE = "🛒 Mua"
 BTN_BUY_NOW = "🛒 Mua ngay"
 BTN_QTY = "Số lượng: {qty} ✏️"
@@ -302,3 +303,32 @@ COUPON_AUTO = "🎁 Đã tự áp mã chào mừng"
 REFER_OFF = "🤝 Chương trình giới thiệu đang tạm tắt."
 REFER_SHARE_TEXT = "Shop tài nguyên MMO giao hàng tự động 24/7, vào xem thử nhé!"
 BTN_SHARE = "📤 Chia sẻ link"
+
+# ---------------- XenMetaTool: key nâng cấp & liên kết tài khoản ----------------
+BTN_ACTIVATE_KEY = "⚡ Kích hoạt key vào tài khoản XenMeta"
+BTN_UNLINK = "🔓 Gỡ liên kết XenMeta"
+LICENSE_PROMPT = (
+    "🔑 Đơn <code>{code}</code> là key nâng cấp <b>XenMetaTool</b>.\n"
+    "• Đã liên kết tài khoản: bấm nút bên dưới để kích hoạt ngay.\n"
+    "• Hoặc mở XenMetaTool → <b>Key nâng cấp</b> → dán key để kích hoạt (dùng cho tài khoản khác cũng được)."
+)
+LICENSE_NOT_LINKED = (
+    "🔗 Bạn chưa liên kết tài khoản XenMetaTool.\n\n"
+    "Mở XenMetaTool → <b>Hồ sơ</b> → <b>Liên kết Telegram</b>, bấm mở bot là xong. "
+    "Hoặc dán key vào mục <b>Key nâng cấp</b> trong XenMetaTool."
+)
+LICENSE_ALL_USED = "Các key của đơn này đều đã được kích hoạt/thu hồi."
+LICENSE_ACTIVATED = (
+    "✅ Đã kích hoạt key <code>{key}</code> cho <b>{email}</b>.\n"
+    "Gói hiện tại: <b>{plan}</b> — {until}.\n"
+    "Đăng nhập lại XenMetaTool (hoặc chờ vài giây) để thấy gói mới."
+)
+LICENSE_LIFETIME = "không hết hạn"
+LICENSE_UNTIL = "hết hạn {date}"
+LINK_OK = (
+    "✅ Đã liên kết Telegram với tài khoản XenMetaTool <b>{email}</b>.\n"
+    "Key mua ở đây có thể kích hoạt thẳng vào tài khoản này."
+)
+LINK_INFO = "\n🔗 <b>XenMetaTool</b>: {email} · gói <b>{plan}</b>\n"
+LINK_NONE = "\n🔗 <b>XenMetaTool</b>: chưa liên kết (XenMetaTool → Hồ sơ → Liên kết Telegram)\n"
+UNLINK_OK = "Đã gỡ liên kết tài khoản XenMetaTool."

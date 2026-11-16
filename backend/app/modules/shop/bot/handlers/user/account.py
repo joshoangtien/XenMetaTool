@@ -3,6 +3,7 @@ from aiogram.types import Message
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.shop.bot import texts
+from app.modules.shop.bot.handlers.user.xenmeta_link import link_line, unlink_kb
 from app.modules.shop.config import Settings
 from app.modules.shop.db.models import User
 from app.modules.shop.db.repositories import OrderRepo, UserRepo
@@ -31,6 +32,8 @@ async def account(message: Message, session: AsyncSession, user: User, settings:
         orders=await OrderRepo(session).count_by_user(user.id),
         referral=referral_text,
     )
+    link_text, linked = await link_line(session, user)
+    text += link_text
     txs = await wallet.recent_transactions(session, user.id, limit=5)
     if txs:
         text += texts.TX_HISTORY_TITLE
@@ -40,4 +43,4 @@ async def account(message: Message, session: AsyncSession, user: User, settings:
                 f"• {tx.created_at.strftime('%d/%m %H:%M')} "
                 f"{texts.TX_TYPES.get(tx.type.value, tx.type.value)}: {sign}{money(tx.amount)}\n"
             )
-    await message.answer(text)
+    await message.answer(text, reply_markup=unlink_kb() if linked else None)

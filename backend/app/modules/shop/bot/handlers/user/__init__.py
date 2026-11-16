@@ -11,6 +11,7 @@ from app.modules.shop.bot.handlers.user import (
     start,
     topup,
     warranty,
+    xenmeta_link,
 )
 
 
@@ -27,5 +28,6 @@ def get_router() -> Router:
         game.router,
         warranty.router,
         rewards.router,
+        xenmeta_link.router,
     )
     return router
