@@ -561,10 +561,87 @@ async def _accounts(ctx: NodeContext, p: AccountsParams) -> NodeResult:
     return NodeResult({"total": len(targets), "ok": ok, "failed": len(targets) - ok, "results": results})
 
 
+class MailCreateParams(BaseModel):
+    """Create a temp mailbox owned by the workflow saver: random, fully custom, or prefix+random."""
+
+    mode: Literal["random", "custom", "prefix"] = "random"
+    domain: str = Field(default="", max_length=64)
+    local_part: str = Field(default="", max_length=63)  # custom mode
+    prefix: str = Field(default="", max_length=40)  # prefix mode → `{prefix}{random}@{domain}`
+
+    @field_validator("domain", "local_part", "prefix", mode="before")
+    @classmethod
+    def _text(cls, v: Any) -> str:
+        return to_text(v).strip()
+
+    @model_validator(mode="after")
+    def _needed(self) -> "MailCreateParams":
+        if self.mode == "custom" and not self.local_part:
+            raise ValueError("custom mode needs local_part")
+        if self.mode == "prefix" and not self.prefix:
+            raise ValueError("prefix mode needs prefix")
+        return self
+
+
+async def _mail_create(ctx: NodeContext, p: MailCreateParams) -> NodeResult:
+    try:
+        from app.core.errors import AppError
+        from app.modules.auth.models import User
+        from app.modules.auth.principal import Principal, effective_plan
+        from app.modules.mail import service
+        from app.modules.mail.providers import get_provider
+    except ImportError:  # pragma: no cover
+        raise NodeError("The mail module is not installed") from None
+
+    if not ctx.owner:
+        raise NodeError("This workflow has no owner to create a mailbox for")
+    with session_scope() as s:
+        user = s.get(User, ctx.owner)
+        if user is None or not user.is_active:
+            raise NodeError("Workflow owner not found")
+        owner = Principal(
+            user_id=user.id,
+            email=user.email,
+            name=user.name,
+            grants=[],
+            plan=effective_plan(user),
+        )
+    domain = p.domain or (get_provider().domains[0] if get_provider().domains else "")
+    if not domain:
+        raise NodeError("No temp-mail domain is configured")
+    local: str | None
+    if p.mode == "random":
+        local = None
+    elif p.mode == "custom":
+        local = p.local_part
+    else:
+        # keep the chosen prefix, append enough random hex to stay unique under the 63-char cap
+        base = re.sub(r"[^a-z0-9._-]", "", p.prefix.lower()) or "m"
+        if not base[0].isalnum():
+            base = f"m{base}"
+        room = max(4, 63 - len(base))
+        local = f"{base}{secrets.token_hex((room + 1) // 2)[:room]}"
+    try:
+        box = await service.create(owner, local, domain)
+    except AppError as e:
+        raise NodeError(e.detail) from e
+    ctx.log(f"Created mailbox {box.address}")
+    return NodeResult(
+        {
+            "id": box.id,
+            "address": box.address,
+            "email": box.address,
+            "local_part": box.local_part,
+            "domain": box.domain,
+        }
+    )
+
+
 class MailWaitParams(BaseModel):
     address: str = Field(min_length=3, max_length=160)
-    subject_contains: str = Field(default="", max_length=200)
+    subject_contains: str = Field(default="", max_length=200)  # keyword matched in subject or excerpt
     sender_contains: str = Field(default="", max_length=200)
+    require_code: bool = True  # skip mail that has no extracted verification code
     timeout: int = Field(default=120, ge=5, le=1800)
 
     @field_validator("address", "subject_contains", "sender_contains", mode="before")
@@ -574,7 +651,7 @@ class MailWaitParams(BaseModel):
 
 
 async def _mail_wait(ctx: NodeContext, p: MailWaitParams) -> NodeResult:
-    """Wait for a new message in one of the owner's temp mailboxes: verification codes during a sign-up."""
+    """Wait for matching mail in one of the owner's temp mailboxes and return the latest verification code."""
     try:
         from sqlmodel import col, select
 
@@ -591,7 +668,7 @@ async def _mail_wait(ctx: NodeContext, p: MailWaitParams) -> NodeResult:
         box_id = box.id
     since = utcnow() - timedelta(seconds=5)
     deadline = asyncio.get_running_loop().time() + p.timeout
-    ctx.log(f"Waiting for mail at {p.address}")
+    ctx.log(f"Waiting for code at {p.address}")
     while True:
         try:
             await service.refresh(box_id, force=True)
@@ -600,9 +677,13 @@ async def _mail_wait(ctx: NodeContext, p: MailWaitParams) -> NodeResult:
         with session_scope() as s:
             q = select(MailMessage).where(MailMessage.mailbox_id == box_id, MailMessage.received_at >= since)
             for m in s.exec(q.order_by(col(MailMessage.received_at).desc())).all():
-                if p.subject_contains.lower() not in m.subject.lower():
+                needle = p.subject_contains.lower()
+                hay = f"{m.subject}\n{m.excerpt or ''}".lower()
+                if needle and needle not in hay:
                     continue
                 if p.sender_contains.lower() not in m.sender.lower():
+                    continue
+                if p.require_code and not m.code:
                     continue
                 return NodeResult(
                     {
@@ -634,6 +715,7 @@ NODE_TYPES: dict[str, NodeType] = {
     "log": NodeType(LogParams, _log),
     "notify": NodeType(NotifyParams, _notify),
     "accounts.action": NodeType(AccountsParams, _accounts, permission="accounts.write"),
+    "mail.create": NodeType(MailCreateParams, _mail_create, permission="mail.use"),
     "mail.wait": NodeType(MailWaitParams, _mail_wait, permission="mail.use"),
 }
 

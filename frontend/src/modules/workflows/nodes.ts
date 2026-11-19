@@ -16,6 +16,7 @@ import {
   CalendarClock,
   Clock,
   Globe,
+  MailPlus,
   MailOpen,
   MousePointerClick,
   OctagonX,
@@ -274,6 +275,22 @@ export const NODE_DEFS: readonly NodeDef[] = [
     defaults: { platform: '', action: '', validity: '', tag: '', ids: '', limit: 50 },
   },
   {
+    type: 'mail.create',
+    key: 'mailCreate',
+    category: 'app',
+    icon: MailPlus,
+    tone: 'bg-info/15 text-info',
+    outputs: ['main'],
+    permission: 'mail.use',
+    fields: [
+      { key: 'mode', kind: 'select', options: ['random', 'custom', 'prefix'], translate: true },
+      { key: 'domain', kind: 'text', placeholder: 'sharklasers.com' },
+      { key: 'local_part', kind: 'text', placeholder: 'my.name' },
+      { key: 'prefix', kind: 'text', placeholder: 'xen' },
+    ],
+    defaults: { mode: 'random', domain: '', local_part: '', prefix: '' },
+  },
+  {
     type: 'mail.wait',
     key: 'mailWait',
     category: 'app',
@@ -282,12 +299,13 @@ export const NODE_DEFS: readonly NodeDef[] = [
     outputs: ['main'],
     permission: 'mail.use',
     fields: [
-      { key: 'address', kind: 'text', placeholder: 'name@guerrillamail.com' },
+      { key: 'address', kind: 'text', placeholder: '{{ nodes.mail_create_1.email }}' },
       { key: 'subject_contains', kind: 'text' },
       { key: 'sender_contains', kind: 'text' },
+      { key: 'require_code', kind: 'switch' },
       { key: 'timeout', kind: 'number', min: 5, max: 1800 },
     ],
-    defaults: { address: '', subject_contains: '', sender_contains: '', timeout: 120 },
+    defaults: { address: '', subject_contains: '', sender_contains: '', require_code: true, timeout: 120 },
   },
 
   // ---- browser (Automa-style) ----

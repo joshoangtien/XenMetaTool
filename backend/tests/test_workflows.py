@@ -579,6 +579,89 @@ def test_export_handles_unicode_name_and_txt(client):
     assert client.get(f"/api/workflows/{wf['id']}/records.txt").text.strip() == "a@x.io|p1|ok"
 
 
+def test_mail_create_and_wait_for_code(client, monkeypatch):
+    """mail.create → mail.wait returns the verification code for that mailbox."""
+    import importlib
+    import itertools
+    from collections import defaultdict
+    from datetime import UTC, datetime
+
+    from app.modules.mail import service as mail_service
+    from app.modules.mail.providers import ProviderMessage, ProviderSession
+    from app.modules.mail.providers.guerrilla import DOMAINS
+
+    mail_router = importlib.import_module("app.modules.mail.router")
+
+    class FakeProvider:
+        name = "guerrilla"
+        domains = DOMAINS
+
+        def __init__(self) -> None:
+            self.inboxes: dict[str, list[ProviderMessage]] = defaultdict(list)
+            self.ids = itertools.count(100)
+            self.n = itertools.count(1)
+
+        async def create(self, local_part=None):
+            n = next(self.n)
+            return ProviderSession(f"{local_part or f'rand{n}'}@guerrillamailblock.com", f"sid-{n}")
+
+        async def check(self, sid, local_part, seq):
+            return [m for m in self.inboxes[local_part] if int(m.id) > seq], sid
+
+        async def fetch(self, sid, message_id):
+            return next(m for msgs in self.inboxes.values() for m in msgs if m.id == message_id)
+
+        async def forget(self, sid, address):
+            pass
+
+        def deliver(self, local, subject, body, sender="noreply@service.example"):
+            mid = str(next(self.ids))
+            self.inboxes[local].append(
+                ProviderMessage(mid, sender, subject, body[:50], datetime.now(UTC), body)
+            )
+            return mid
+
+    fake = FakeProvider()
+    monkeypatch.setattr(mail_service, "get_provider", lambda name="guerrilla": fake)
+    monkeypatch.setattr(mail_router, "get_provider", lambda name="guerrilla": fake)
+    monkeypatch.setattr(mail_service, "MIN_CHECK_INTERVAL", mail_service.timedelta(0))
+
+    # deliver after create so mail.wait can poll it in
+    original_create = mail_service.create
+
+    async def create_then_deliver(owner, local_part, domain):
+        box = await original_create(owner, local_part, domain)
+        fake.deliver(box.local_part, "Your verification code", "<p>Use <b>482913</b></p>", sender="otp@app.test")
+        return box
+
+    monkeypatch.setattr(mail_service, "create", create_then_deliver)
+
+    body = {
+        "name": "Temp mail signup",
+        "nodes": [
+            node("t", "trigger.manual"),
+            node("mail", "mail.create", mode="prefix", prefix="xen", domain="sharklasers.com"),
+            node(
+                "code",
+                "mail.wait",
+                address="{{ nodes.mail.email }}",
+                sender_contains="otp@app.test",
+                subject_contains="verification",
+                require_code=True,
+                timeout=15,
+            ),
+        ],
+        "edges": [edge("t", "mail"), edge("mail", "code")],
+    }
+    wf = client.post("/api/workflows", json=body).json()
+    assert "id" in wf, wf
+    result = finished(client, client.post(f"/api/workflows/{wf['id']}/run").json()["id"], timeout=20)
+    assert result["run"]["status"] == "done", result["logs"]
+    out = result["nodes"]["mail"]["output"]
+    assert out["email"].startswith("xen") and out["email"].endswith("@sharklasers.com")
+    assert result["nodes"]["code"]["output"]["code"] == "482913"
+
+
 def test_random_values_and_csv_formula_guard(client):
     from app.modules.workflows.nodes import random_value
 
