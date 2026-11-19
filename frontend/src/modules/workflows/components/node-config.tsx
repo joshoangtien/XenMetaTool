@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
-import { Braces, Copy, Plus, Trash2, X } from 'lucide-react'
+import { Braces, Copy, Play, Plus, Trash2, X } from 'lucide-react'
 import { copyText } from '@/core/platform'
 import { Button } from '@/shared/components/ui/button'
 import { Input } from '@/shared/components/ui/input'
@@ -13,7 +13,7 @@ import { ValueSourceField } from '@/shared/components/value-source-field'
 import { asValueSource, defaultRandom, isRandom, type Charset, type ValueSource } from '@/shared/lib/value-source'
 import { useAccountsList, useMailDomains, usePlatforms } from '../hooks'
 import { workflowsApi } from '../api'
-import { lineTone, TONE_CLASS } from '../lib'
+import { lineTone, TONE_CLASS, valuePaths } from '../lib'
 import { isTrigger, nodeDef, type FieldDef } from '../nodes'
 import type { NodeReport, OnError, WfNode } from '../types'
 
@@ -332,32 +332,81 @@ function Field({ field, node, onParam }: { field: FieldDef; node: WfNode; onPara
 
 const HINTS = new Set(['selector', 'repeat', 'headless', 'profile', 'attribute'])
 
-function Variables({ nodeId, upstream }: { nodeId: string; upstream: WfNode[] }) {
+function PathList({ paths, onPick }: { paths: { path: string; preview: string }[]; onPick: (ref: string) => void }) {
+  if (!paths.length) return null
+  return (
+    <div className="max-h-40 space-y-0.5 overflow-auto rounded-lg border bg-muted/40 p-1">
+      {paths.map((p) => {
+        const ref = `{{ ${p.path} }}`
+        return (
+          <button
+            key={p.path}
+            type="button"
+            className="flex w-full items-center gap-2 rounded-md px-1.5 py-1 text-left hover:bg-background"
+            onClick={() => onPick(ref)}
+            title={ref}
+          >
+            <span className="min-w-0 flex-1 truncate font-mono text-[10px]">{p.path}</span>
+            <span className="max-w-[40%] shrink-0 truncate text-[10px] text-muted-foreground">{p.preview}</span>
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
+function Variables({
+  nodeId,
+  upstream,
+  upstreamReports,
+}: {
+  nodeId: string
+  upstream: WfNode[]
+  upstreamReports?: Record<string, NodeReport>
+}) {
   const { t } = useTranslation()
   const copy = (text: string) => copyText(text).then(() => toast.success(t('workflows.config.copied'), { description: text }))
-  const refs = [
-    ...upstream.map((n) => ({ ref: isTrigger(n.type) ? '{{ trigger }}' : `{{ nodes.${n.id} }}`, label: n.name || n.id })),
-    { ref: '{{ now }}', label: t('workflows.config.now') },
+  const roots = [
+    ...upstream.map((n) => ({
+      root: isTrigger(n.type) ? 'trigger' : `nodes.${n.id}`,
+      label: n.name || n.id,
+      output: upstreamReports?.[n.id]?.output,
+    })),
+    { root: 'now', label: t('workflows.config.now'), output: undefined as unknown },
   ]
   return (
-    <div className="space-y-1.5 rounded-xl border border-dashed p-2.5" data-node={nodeId}>
+    <div className="space-y-2 rounded-xl border border-dashed p-2.5" data-node={nodeId}>
       <div className="flex items-center gap-1.5 text-xs font-medium">
         <Braces className="size-3.5 text-muted-foreground" /> {t('workflows.config.variables')}
       </div>
       <p className="text-[11px] leading-snug text-muted-foreground">{t('workflows.config.variablesHint', { ref: '{{ nodes.http_1.body.id }}' })}</p>
       <div className="flex flex-wrap gap-1">
-        {refs.map((r) => (
+        {roots.map((r) => (
           <button
-            key={r.ref}
+            key={r.root}
             type="button"
-            onClick={() => void copy(r.ref)}
-            title={r.label}
             className="inline-flex items-center gap-1 rounded-md bg-muted px-1.5 py-0.5 font-mono text-[11px] hover:bg-muted/70"
+            onClick={() => void copy(`{{ ${r.root} }}`)}
+            title={r.label}
           >
-            {r.ref} <Copy className="size-3 text-muted-foreground" />
+            {`{{ ${r.root} }}`} <Copy className="size-3 text-muted-foreground" />
           </button>
         ))}
       </div>
+      {roots.map((r) => {
+        if (r.output === undefined) return null
+        const paths = valuePaths(r.output, r.root).slice(0, 40)
+        if (paths.length <= 1) return null
+        return (
+          <div key={`paths-${r.root}`} className="space-y-1">
+            <div className="text-[10px] font-medium text-muted-foreground">{r.label}</div>
+            <PathList paths={paths} onPick={(ref) => void copy(ref)} />
+          </div>
+        )
+      })}
+      {!upstream.some((n) => upstreamReports?.[n.id]?.output !== undefined) && (
+        <p className="text-[11px] text-muted-foreground">{t('workflows.config.variablesNeedRun')}</p>
+      )}
     </div>
   )
 }
@@ -396,19 +445,28 @@ function Screenshot({ runId, file }: { runId: string; file: string }) {
 export function NodeConfig({
   node,
   upstream,
+  upstreamReports,
   report,
   runId,
   webhook,
+  connected,
+  testPending,
   onChange,
   onDelete,
+  onTest,
 }: {
   node: WfNode
   upstream: WfNode[]
+  upstreamReports?: Record<string, NodeReport>
   report?: NodeReport
   runId?: string | null
   webhook?: string | null
+  /** Reachable from the trigger — false means "test this node alone". */
+  connected?: boolean
+  testPending?: boolean
   onChange: (patch: Partial<WfNode>) => void
   onDelete: () => void
+  onTest?: () => void
 }) {
   const { t } = useTranslation()
   const def = nodeDef(node.type)
@@ -416,6 +474,7 @@ export function NodeConfig({
   const onParam = (key: string, value: unknown) => onChange({ params: { ...node.params, [key]: value } })
   const fields = (def?.fields ?? []).filter((f) => !def?.showIf?.[f.key] || def.showIf[f.key](node.params))
   const label = def ? t(`workflows.nodes.${def.key}.label` as 'workflows.nodes.log.label') : node.type
+  const copy = (text: string) => copyText(text).then(() => toast.success(t('workflows.config.copied'), { description: text }))
 
   return (
     <div className="space-y-4">
@@ -424,6 +483,11 @@ export function NodeConfig({
           <div className="text-sm font-semibold">{label}</div>
           {def && <p className="text-xs text-muted-foreground">{t(`workflows.nodes.${def.key}.desc` as 'workflows.nodes.log.desc')}</p>}
         </div>
+        {onTest && !trigger && (
+          <Button size="sm" variant="outline" className="h-8 shrink-0 text-xs" disabled={testPending} onClick={onTest} title={connected ? t('workflows.config.testUntil') : t('workflows.config.testAlone')}>
+            <Play className="size-3.5" /> {connected ? t('workflows.config.testUntil') : t('workflows.config.testAlone')}
+          </Button>
+        )}
         <Button size="icon-sm" variant="ghost" className="text-destructive hover:bg-destructive/10 hover:text-destructive" onClick={onDelete} aria-label={t('workflows.config.deleteNode')}>
           <Trash2 />
         </Button>
@@ -477,7 +541,7 @@ export function NodeConfig({
         </div>
       )}
 
-      {!trigger && <Variables nodeId={node.id} upstream={upstream} />}
+      {!trigger && <Variables nodeId={node.id} upstream={upstream} upstreamReports={upstreamReports} />}
 
       {report?.logs && report.logs.length > 0 && (
         <div className="space-y-1.5">
@@ -495,12 +559,19 @@ export function NodeConfig({
       {report && (
         <div className="space-y-1.5">
           <div className="text-xs font-medium">{t('workflows.config.lastOutput')}</div>
+          <p className="text-[11px] text-muted-foreground">{t('workflows.config.lastOutputHint')}</p>
           {report.error && <div className="rounded-lg bg-destructive/10 p-2 text-xs break-words text-destructive">{report.error}</div>}
           {runId && isScreenshot(report.output) && <Screenshot runId={runId} file={report.output.file} />}
           {report.output !== undefined && (
-            <pre className="max-h-64 overflow-auto rounded-lg bg-muted/60 p-2 font-mono text-[11px] leading-relaxed break-all whitespace-pre-wrap">
-              {JSON.stringify(report.output, null, 2)}
-            </pre>
+            <>
+              <PathList
+                paths={valuePaths(report.output, isTrigger(node.type) ? 'trigger' : `nodes.${node.id}`)}
+                onPick={(ref) => void copy(ref)}
+              />
+              <pre className="max-h-40 overflow-auto rounded-lg bg-muted/60 p-2 font-mono text-[11px] leading-relaxed break-all whitespace-pre-wrap">
+                {JSON.stringify(report.output, null, 2)}
+              </pre>
+            </>
           )}
         </div>
       )}

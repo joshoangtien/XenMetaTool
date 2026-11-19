@@ -40,6 +40,8 @@ class RunParams(BaseModel):
     repeat: int | None = Field(default=None, ge=0, le=1_000_000)
     interval: float | None = Field(default=None, ge=0, le=86_400)
     continue_on_error: bool | None = None
+    # stop after this node succeeds; if it isn't reachable from the trigger, run only that node
+    until_node: str | None = Field(default=None, max_length=64)
 
 
 class WorkflowFailed(Exception):
@@ -73,10 +75,30 @@ class Execution:
         self.interval = p.interval if p.interval is not None else settings.interval
         self.keep_going = p.continue_on_error if p.continue_on_error is not None else settings.continue_on_error
         self.input = p.input
+        self.until_node = p.until_node
+        if self.until_node:
+            self.repeat = 1  # a test-to-here run is always a single pass
         self.steps = 0
         self.iteration = 0
         self.report: dict[str, dict] = {}
         self._browser: Any = None
+
+    def _reachable_from_trigger(self, target: str) -> bool:
+        if target == self.trigger["id"]:
+            return True
+        seen: set[str] = set()
+        stack = [self.trigger["id"]]
+        while stack:
+            cur = stack.pop()
+            if cur in seen:
+                continue
+            seen.add(cur)
+            for targets in (self.edges.get((cur, h), []) for h in ("main", "true", "false", "item", "done", "error", "success", "failure")):
+                for n in targets:
+                    if n == target:
+                        return True
+                    stack.append(n)
+        return False
 
     # ---- reporting ----
 
@@ -145,7 +167,13 @@ class Execution:
                     "iteration": self.iteration,
                 }
                 try:
-                    await self._visit(self.trigger["id"], scope)
+                    if self.until_node and self.until_node not in self.nodes:
+                        raise WorkflowFailed(f"Unknown node {self.until_node}")
+                    if self.until_node and not self._reachable_from_trigger(self.until_node):
+                        self.log(f"Testing node {self.until_node} alone (not connected from trigger)")
+                        await self._visit(self.until_node, scope)
+                    else:
+                        await self._visit(self.trigger["id"], scope)
                 except StopRun:
                     return
                 except Exception as e:  # noqa: BLE001 — with continue_on_error, any failure ends only this pass
@@ -228,6 +256,9 @@ class Execution:
                 self.log(f"✓ {label} ({ms}ms)", node_id)
             shown = {"count": output.get("count")} if node["type"] == "flow.loop" else output
             self._record(node_id, status="done", output=preview(shown), ms=ms)
+            if self.until_node and node_id == self.until_node:
+                self.log(f"■ stopped at {label}", node_id)
+                raise StopRun()
 
         if node["type"] == "flow.loop" and branch == "main":
             items = output["items"]
@@ -236,6 +267,9 @@ class Execution:
                 for target in self.edges.get((node_id, "item"), []):
                     await self._visit(target, inner)
             branch = "done"
+            if self.until_node and node_id == self.until_node:
+                self.log(f"■ stopped at {label}", node_id)
+                raise StopRun()
         for target in self.edges.get((node_id, branch), []):
             await self._visit(target, scope)
 

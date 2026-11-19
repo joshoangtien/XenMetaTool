@@ -49,6 +49,7 @@ class RunIn(BaseModel):
     repeat: int | None = Field(default=None, ge=0, le=1_000_000)
     interval: float | None = Field(default=None, ge=0, le=86_400)
     continue_on_error: bool | None = None
+    until_node: str | None = Field(default=None, max_length=64)
 
 
 class EnabledIn(BaseModel):
@@ -134,6 +135,7 @@ def run_workflow(
         repeat=body.repeat,
         interval=body.interval,
         continue_on_error=body.continue_on_error,
+        until_node=body.until_node,
     )
     return task_view(task)
 

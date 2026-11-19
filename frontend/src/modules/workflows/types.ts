@@ -45,7 +45,14 @@ export type RunEvent = { workflow_id: string; run_id: string }
 
 export type LogEvent = RunEvent & { node_id: string | null; seq: number; line: string }
 
-export type RunOptions = { input?: unknown; repeat?: number; interval?: number; continue_on_error?: boolean }
+export type RunOptions = {
+  input?: unknown
+  repeat?: number
+  interval?: number
+  continue_on_error?: boolean
+  /** Run from trigger up to this node (or only this node if disconnected). */
+  until_node?: string
+}
 
 export type SavedRow = { id: number; run_id: string | null; created_at: string; data: Record<string, unknown> }
 

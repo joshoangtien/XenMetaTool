@@ -35,7 +35,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/shared/components/ui
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/shared/components/ui/tooltip'
 import { cn } from '@/shared/lib/utils'
 import { useRunDetail, useWorkflowActions } from '../hooks'
-import { exportable, freeSpot, graphIssues, newNode, pruneEdges, upstreamOf, webhookUrl, wouldCycle } from '../lib'
+import { exportable, freeSpot, graphIssues, newNode, pruneEdges, reachableFrom, upstreamOf, webhookUrl, wouldCycle } from '../lib'
 import { isTrigger, NODE_DEFS, nodeDef } from '../nodes'
 import type { RunOptions, WfEdge, WfNode, Workflow, WorkflowBody } from '../types'
 import { FlowNodeCard, type FlowNode } from './flow-node'
@@ -312,6 +312,8 @@ function Canvas({ workflow, onBack }: { workflow: Workflow; onBack: () => void }
 
   const current = nodes.find((n) => n.id === selected)
   const upstream = current ? upstreamOf(current.id, edges).map((id) => nodes.find((n) => n.id === id)!).filter(Boolean) : []
+  const triggerId = trigger?.id
+  const currentConnected = !!(current && triggerId && reachableFrom(triggerId, current.id, edges))
   const hook = workflow.webhook_key ? webhookUrl(getBaseUrl() || window.location.origin, workflow.webhook_key) : null
 
   return (
@@ -460,11 +462,15 @@ function Canvas({ workflow, onBack }: { workflow: Workflow; onBack: () => void }
                     key={current.id}
                     node={current}
                     upstream={upstream}
+                    upstreamReports={reports}
                     report={reports?.[current.id]}
                     runId={runId}
                     webhook={hook}
+                    connected={currentConnected}
+                    testPending={actions.run.isPending}
                     onChange={(patch) => patchNode(current.id, patch)}
                     onDelete={() => deleteNode(current.id)}
+                    onTest={can('workflows.run') ? () => void startRun({ until_node: current.id, repeat: 1 }) : undefined}
                   />
                 </fieldset>
               ) : (

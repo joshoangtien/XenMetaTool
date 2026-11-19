@@ -57,6 +57,66 @@ export function graphIssues(nodes: readonly WfNode[]): Issue[] {
   return issues
 }
 
+/** Flatten a JSON value into clickable `{{ … }}` paths (cap depth/count for the picker). */
+export function valuePaths(
+  value: unknown,
+  root: string,
+  opts: { maxDepth?: number; maxPaths?: number } = {},
+): { path: string; preview: string }[] {
+  const maxDepth = opts.maxDepth ?? 6
+  const maxPaths = opts.maxPaths ?? 80
+  const out: { path: string; preview: string }[] = []
+
+  const previewOf = (v: unknown): string => {
+    if (v === null || v === undefined) return String(v)
+    if (typeof v === 'string') return v.length > 40 ? `${v.slice(0, 40)}…` : v
+    if (typeof v === 'number' || typeof v === 'boolean') return String(v)
+    if (Array.isArray(v)) return `[${v.length}]`
+    if (typeof v === 'object') return `{${Object.keys(v as object).length}}`
+    return String(v)
+  }
+
+  const walk = (v: unknown, path: string, depth: number) => {
+    if (out.length >= maxPaths) return
+    out.push({ path, preview: previewOf(v) })
+    if (depth >= maxDepth || v === null || v === undefined) return
+    if (Array.isArray(v)) {
+      const n = Math.min(v.length, 20)
+      for (let i = 0; i < n; i++) walk(v[i], `${path}[${i}]`, depth + 1)
+      return
+    }
+    if (typeof v === 'object') {
+      for (const [k, child] of Object.entries(v as Record<string, unknown>)) {
+        if (out.length >= maxPaths) return
+        const seg = /^[A-Za-z_][A-Za-z0-9_]*$/.test(k) ? `.${k}` : `[${JSON.stringify(k)}]`
+        walk(child, `${path}${seg}`, depth + 1)
+      }
+    }
+  }
+
+  walk(value, root, 0)
+  return out
+}
+
+/** Whether `target` can be reached from `from` following edges forward. */
+export function reachableFrom(from: string, target: string, edges: readonly Pick<WfEdge, 'source' | 'target'>[]): boolean {
+  if (from === target) return true
+  const next = new Map<string, string[]>()
+  for (const e of edges) next.set(e.source, [...(next.get(e.source) ?? []), e.target])
+  const seen = new Set<string>()
+  const stack = [from]
+  while (stack.length) {
+    const n = stack.pop()!
+    if (seen.has(n)) continue
+    seen.add(n)
+    for (const t of next.get(n) ?? []) {
+      if (t === target) return true
+      stack.push(t)
+    }
+  }
+  return false
+}
+
 /** Nodes that run before `id`: what its placeholders can refer to. Closest first. */
 export function upstreamOf(id: string, edges: readonly Pick<WfEdge, 'source' | 'target'>[]): string[] {
   const prev = new Map<string, string[]>()

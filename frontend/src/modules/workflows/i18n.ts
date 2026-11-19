@@ -278,6 +278,10 @@ const vi = {
     stepLogs: 'Nhật ký của bước',
     openImage: 'Mở ảnh',
     selector: 'Bộ chọn',
+    testUntil: 'Chạy tới đây',
+    testAlone: 'Thử node này',
+    variablesNeedRun: 'Chạy workflow (hoặc Chạy tới đây) một lần để gợi ý đường dẫn từ output các bước trước.',
+    lastOutputHint: 'Bấm một dòng để copy {{ path }} — dùng cho bước sau (vd body.data.id).',
   },
   templates: {
     blank: { name: 'Workflow trống', desc: 'Chỉ có trigger chạy tay' },
@@ -569,6 +573,10 @@ const en: WorkflowsMessages = {
     stepLogs: 'Step log',
     openImage: 'Open image',
     selector: 'Selector',
+    testUntil: 'Run to here',
+    testAlone: 'Test this node',
+    variablesNeedRun: 'Run the workflow (or Run to here) once to suggest paths from upstream outputs.',
+    lastOutputHint: 'Click a row to copy {{ path }} — use it in a later step (e.g. body.data.id).',
   },
   templates: {
     blank: { name: 'Blank workflow', desc: 'Just a manual trigger' },
@@ -858,6 +866,10 @@ const zh: WorkflowsMessages = {
     stepLogs: '步骤日志',
     openImage: '打开图片',
     selector: '选择器',
+    testUntil: '运行到此处',
+    testAlone: '测试此节点',
+    variablesNeedRun: '先运行工作流（或“运行到此处”）一次，才会根据上游输出提示路径。',
+    lastOutputHint: '点击一行可复制 {{ path }}，供后续步骤使用（如 body.data.id）。',
   },
   templates: {
     blank: { name: '空白工作流', desc: '只有手动触发器' },
