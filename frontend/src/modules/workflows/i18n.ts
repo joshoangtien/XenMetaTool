@@ -40,7 +40,7 @@ const vi = {
   unsaved: 'Chưa lưu',
   unsavedLeave: 'Có thay đổi chưa lưu. Vẫn rời khỏi trang?',
   added: 'Đã thêm "{{name}}"',
-  selectNode: 'Chọn một bước trên canvas để cấu hình',
+  selectNode: 'Bấm một bước trên canvas để mở cấu hình',
   tabs: { node: 'Cấu hình', runs: 'Lịch sử chạy', data: 'Dữ liệu' },
   issues: {
     noTrigger: 'Workflow cần một trigger (bước bắt đầu)',
@@ -282,6 +282,10 @@ const vi = {
     testAlone: 'Thử node này',
     variablesNeedRun: 'Chạy workflow (hoặc Chạy tới đây) một lần để gợi ý đường dẫn từ output các bước trước.',
     lastOutputHint: 'Bấm một dòng để copy {{ path }} — dùng cho bước sau (vd body.data.id).',
+    colInput: 'Input',
+    colParams: 'Parameters',
+    colOutput: 'Output',
+    outputEmpty: 'Chưa có kết quả — bấm Chạy tới đây hoặc chạy workflow.',
   },
   templates: {
     blank: { name: 'Workflow trống', desc: 'Chỉ có trigger chạy tay' },
@@ -335,7 +339,7 @@ const en: WorkflowsMessages = {
   unsaved: 'Unsaved',
   unsavedLeave: 'You have unsaved changes. Leave anyway?',
   added: 'Added "{{name}}"',
-  selectNode: 'Select a step on the canvas to configure it',
+  selectNode: 'Click a step on the canvas to configure it',
   tabs: { node: 'Settings', runs: 'Executions', data: 'Data' },
   issues: {
     noTrigger: 'A workflow needs a trigger (its first step)',
@@ -577,6 +581,10 @@ const en: WorkflowsMessages = {
     testAlone: 'Test this node',
     variablesNeedRun: 'Run the workflow (or Run to here) once to suggest paths from upstream outputs.',
     lastOutputHint: 'Click a row to copy {{ path }} — use it in a later step (e.g. body.data.id).',
+    colInput: 'Input',
+    colParams: 'Parameters',
+    colOutput: 'Output',
+    outputEmpty: 'No output yet — use Run to here or run the workflow.',
   },
   templates: {
     blank: { name: 'Blank workflow', desc: 'Just a manual trigger' },
@@ -628,7 +636,7 @@ const zh: WorkflowsMessages = {
   unsaved: '未保存',
   unsavedLeave: '有未保存的更改，仍要离开吗？',
   added: '已添加“{{name}}”',
-  selectNode: '在画布上选择一个步骤进行配置',
+  selectNode: '点击画布上的步骤以配置',
   tabs: { node: '配置', runs: '运行记录', data: '数据' },
   issues: {
     noTrigger: '工作流需要一个触发器（第一步）',
@@ -870,6 +878,10 @@ const zh: WorkflowsMessages = {
     testAlone: '测试此节点',
     variablesNeedRun: '先运行工作流（或“运行到此处”）一次，才会根据上游输出提示路径。',
     lastOutputHint: '点击一行可复制 {{ path }}，供后续步骤使用（如 body.data.id）。',
+    colInput: 'Input',
+    colParams: 'Parameters',
+    colOutput: 'Output',
+    outputEmpty: '尚无输出 — 请先“运行到此处”或运行工作流。',
   },
   templates: {
     blank: { name: '空白工作流', desc: '只有手动触发器' },

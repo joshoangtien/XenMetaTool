@@ -29,6 +29,7 @@ import { saveFile } from '@/core/platform'
 import { useTheme } from '@/core/theme'
 import { Button } from '@/shared/components/ui/button'
 import { Card } from '@/shared/components/ui/card'
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/shared/components/ui/dialog'
 import { Input } from '@/shared/components/ui/input'
 import { Switch } from '@/shared/components/ui/switch'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/shared/components/ui/tabs'
@@ -70,7 +71,8 @@ function Canvas({ workflow, onBack }: { workflow: Workflow; onBack: () => void }
   const [rfEdges, setRfEdges] = useState<Edge[]>(() => workflow.edges.map(toFlowEdge))
   const [saved, setSaved] = useState(() => snapshot(workflow))
   const [selected, setSelected] = useState<string | null>(null)
-  const [tab, setTab] = useState<'node' | 'runs' | 'data'>('runs')
+  const [configOpen, setConfigOpen] = useState(false)
+  const [tab, setTab] = useState<'runs' | 'data'>('runs')
   const [runId, setRunId] = useState<string | null>(null)
   const [runOpen, setRunOpen] = useState(false)
   const [consoleOpen, setConsoleOpen] = useState(false)
@@ -97,12 +99,13 @@ function Canvas({ workflow, onBack }: { workflow: Workflow; onBack: () => void }
     setRfNodes((ns) => applyNodeChanges(changes, ns))
     for (const c of changes) {
       if (c.type === 'select') {
-        if (c.selected) {
-          setSelected(c.id)
-          setTab('node')
-        } else setSelected((s) => (s === c.id ? null : s))
+        if (c.selected) setSelected(c.id)
+        else setSelected((s) => (s === c.id ? null : s))
       }
-      if (c.type === 'remove') setSelected((s) => (s === c.id ? null : s))
+      if (c.type === 'remove') {
+        setSelected((s) => (s === c.id ? null : s))
+        setConfigOpen(false)
+      }
     }
   }, [])
   const onEdgesChange = useCallback((changes: EdgeChange[]) => setRfEdges((es) => applyEdgeChanges(changes, es)), [])
@@ -127,6 +130,7 @@ function Canvas({ workflow, onBack }: { workflow: Workflow; onBack: () => void }
     setRfNodes((ns) => ns.filter((n) => n.id !== id))
     setRfEdges((es) => es.filter((e) => e.source !== id && e.target !== id))
     setSelected(null)
+    setConfigOpen(false)
   }
 
   const duplicateNode = (id: string) => {
@@ -138,7 +142,7 @@ function Canvas({ workflow, onBack }: { workflow: Workflow; onBack: () => void }
     copy.onError = src.data.node.onError
     setRfNodes((ns) => [...ns.map((n) => ({ ...n, selected: false })), { ...toFlowNode(copy), selected: true }])
     setSelected(copy.id)
-    setTab('node')
+    setConfigOpen(true)
   }
 
   const disconnectNode = (id: string) => setRfEdges((es) => es.filter((e) => e.source !== id && e.target !== id))
@@ -208,7 +212,7 @@ function Canvas({ workflow, onBack }: { workflow: Workflow; onBack: () => void }
       setRfEdges((es) => addEdge({ id: `e_${from.id}_${out}_${node.id}`, source: from.id, target: node.id, sourceHandle: out, targetHandle: null }, es))
     }
     setSelected(node.id)
-    setTab('node')
+    setConfigOpen(true)
     toast.success(t('workflows.added', { name: label }))
   }
 
@@ -389,10 +393,16 @@ function Canvas({ workflow, onBack }: { workflow: Workflow; onBack: () => void }
             onReconnectStart={onReconnectStart}
             onReconnectEnd={onReconnectEnd}
             reconnectRadius={20}
+            onNodeClick={(_, n) => {
+              setSelected(n.id)
+              setConfigOpen(true)
+              closeMenu()
+            }}
             onNodeContextMenu={openNodeMenu}
             onEdgeContextMenu={openEdgeMenu}
             onPaneClick={() => {
               setSelected(null)
+              setConfigOpen(false)
               closeMenu()
             }}
             onPaneContextMenu={(e) => {
@@ -447,36 +457,13 @@ function Canvas({ workflow, onBack }: { workflow: Workflow; onBack: () => void }
         </Card>
 
         <Card className="min-h-0 gap-0 overflow-hidden rounded-2xl p-0 shadow-soft">
-          <Tabs value={tab} onValueChange={(v) => setTab(v as 'node' | 'runs' | 'data')} className="flex min-h-0 flex-1 flex-col gap-0">
+          <Tabs value={tab} onValueChange={(v) => setTab(v as 'runs' | 'data')} className="flex min-h-0 flex-1 flex-col gap-0">
             <div className="border-b p-2">
               <TabsList className="h-8 w-full">
-                <TabsTrigger value="node" className="text-xs">{t('workflows.tabs.node')}</TabsTrigger>
                 <TabsTrigger value="runs" className="text-xs">{t('workflows.tabs.runs')}</TabsTrigger>
                 <TabsTrigger value="data" className="text-xs">{t('workflows.tabs.data')}</TabsTrigger>
               </TabsList>
             </div>
-            <TabsContent value="node" className="min-h-0 flex-1 overflow-y-auto p-3">
-              {current ? (
-                <fieldset disabled={!editable} className="contents">
-                  <NodeConfig
-                    key={current.id}
-                    node={current}
-                    upstream={upstream}
-                    upstreamReports={reports}
-                    report={reports?.[current.id]}
-                    runId={runId}
-                    webhook={hook}
-                    connected={currentConnected}
-                    testPending={actions.run.isPending}
-                    onChange={(patch) => patchNode(current.id, patch)}
-                    onDelete={() => deleteNode(current.id)}
-                    onTest={can('workflows.run') ? () => void startRun({ until_node: current.id, repeat: 1 }) : undefined}
-                  />
-                </fieldset>
-              ) : (
-                <p className="p-4 text-center text-xs text-muted-foreground">{t('workflows.selectNode')}</p>
-              )}
-            </TabsContent>
             <TabsContent value="runs" className="min-h-0 flex-1 overflow-y-auto p-3">
               <RunsPanel
                 workflowId={workflow.id}
@@ -493,6 +480,33 @@ function Canvas({ workflow, onBack }: { workflow: Workflow; onBack: () => void }
           </Tabs>
         </Card>
       </div>
+
+      <Dialog open={!!current && configOpen} onOpenChange={setConfigOpen}>
+        <DialogContent className="flex h-[min(90vh,820px)] w-full max-w-[min(96vw,1100px)] flex-col gap-0 overflow-hidden p-4 sm:max-w-[min(96vw,1100px)]">
+          <DialogHeader className="sr-only">
+            <DialogTitle>{current?.name || current?.id}</DialogTitle>
+            <DialogDescription>{t('workflows.selectNode')}</DialogDescription>
+          </DialogHeader>
+          {current && (
+            <fieldset disabled={!editable} className="flex min-h-0 flex-1 flex-col">
+              <NodeConfig
+                key={current.id}
+                node={current}
+                upstream={upstream}
+                upstreamReports={reports}
+                report={reports?.[current.id]}
+                runId={runId}
+                webhook={hook}
+                connected={currentConnected}
+                testPending={actions.run.isPending}
+                onChange={(patch) => patchNode(current.id, patch)}
+                onDelete={() => deleteNode(current.id)}
+                onTest={can('workflows.run') ? () => void startRun({ until_node: current.id, repeat: 1 }) : undefined}
+              />
+            </fieldset>
+          )}
+        </DialogContent>
+      </Dialog>
 
       {runOpen && (
         <RunDialog open={runOpen} onOpenChange={setRunOpen} trigger={trigger} saveFirst={dirty && editable} pending={actions.run.isPending} onRun={(o) => void startRun(o)} />

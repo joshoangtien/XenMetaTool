@@ -332,10 +332,18 @@ function Field({ field, node, onParam }: { field: FieldDef; node: WfNode; onPara
 
 const HINTS = new Set(['selector', 'repeat', 'headless', 'profile', 'attribute'])
 
-function PathList({ paths, onPick }: { paths: { path: string; preview: string }[]; onPick: (ref: string) => void }) {
+function PathList({
+  paths,
+  onPick,
+  className,
+}: {
+  paths: { path: string; preview: string }[]
+  onPick: (ref: string) => void
+  className?: string
+}) {
   if (!paths.length) return null
   return (
-    <div className="max-h-40 space-y-0.5 overflow-auto rounded-lg border bg-muted/40 p-1">
+    <div className={cn('max-h-48 space-y-0.5 overflow-auto rounded-lg border bg-muted/40 p-1', className)}>
       {paths.map((p) => {
         const ref = `{{ ${p.path} }}`
         return (
@@ -375,10 +383,7 @@ function Variables({
     { root: 'now', label: t('workflows.config.now'), output: undefined as unknown },
   ]
   return (
-    <div className="space-y-2 rounded-xl border border-dashed p-2.5" data-node={nodeId}>
-      <div className="flex items-center gap-1.5 text-xs font-medium">
-        <Braces className="size-3.5 text-muted-foreground" /> {t('workflows.config.variables')}
-      </div>
+    <div className="space-y-2" data-node={nodeId}>
       <p className="text-[11px] leading-snug text-muted-foreground">{t('workflows.config.variablesHint', { ref: '{{ nodes.http_1.body.id }}' })}</p>
       <div className="flex flex-wrap gap-1">
         {roots.map((r) => (
@@ -395,12 +400,12 @@ function Variables({
       </div>
       {roots.map((r) => {
         if (r.output === undefined) return null
-        const paths = valuePaths(r.output, r.root).slice(0, 40)
+        const paths = valuePaths(r.output, r.root).slice(0, 60)
         if (paths.length <= 1) return null
         return (
           <div key={`paths-${r.root}`} className="space-y-1">
             <div className="text-[10px] font-medium text-muted-foreground">{r.label}</div>
-            <PathList paths={paths} onPick={(ref) => void copy(ref)} />
+            <PathList paths={paths} onPick={(ref) => void copy(ref)} className="max-h-56" />
           </div>
         )
       })}
@@ -475,13 +480,15 @@ export function NodeConfig({
   const fields = (def?.fields ?? []).filter((f) => !def?.showIf?.[f.key] || def.showIf[f.key](node.params))
   const label = def ? t(`workflows.nodes.${def.key}.label` as 'workflows.nodes.log.label') : node.type
   const copy = (text: string) => copyText(text).then(() => toast.success(t('workflows.config.copied'), { description: text }))
+  const outRoot = isTrigger(node.type) ? 'trigger' : `nodes.${node.id}`
 
   return (
-    <div className="space-y-4">
-      <div className="flex items-start gap-2">
+    <div className="flex min-h-0 flex-1 flex-col gap-3">
+      <div className="flex shrink-0 flex-wrap items-start gap-2 border-b pb-3">
         <div className="min-w-0 flex-1">
-          <div className="text-sm font-semibold">{label}</div>
+          <div className="text-base font-semibold">{label}</div>
           {def && <p className="text-xs text-muted-foreground">{t(`workflows.nodes.${def.key}.desc` as 'workflows.nodes.log.desc')}</p>}
+          <div className="mt-0.5 font-mono text-[11px] text-muted-foreground">id: {node.id}</div>
         </div>
         {onTest && !trigger && (
           <Button size="sm" variant="outline" className="h-8 shrink-0 text-xs" disabled={testPending} onClick={onTest} title={connected ? t('workflows.config.testUntil') : t('workflows.config.testAlone')}>
@@ -493,88 +500,104 @@ export function NodeConfig({
         </Button>
       </div>
 
-      <div className="space-y-1.5">
-        <Label htmlFor={`wf-${node.id}-name`} className="text-xs">
-          {t('workflows.config.name')}
-        </Label>
-        <Input id={`wf-${node.id}-name`} className="h-8 text-xs" value={node.name} placeholder={label} onChange={(e) => onChange({ name: e.target.value })} maxLength={100} />
-        <div className="font-mono text-[11px] text-muted-foreground">id: {node.id}</div>
-      </div>
-
-      {node.type === 'trigger.webhook' && (
-        <div className="space-y-1.5 rounded-xl bg-muted/50 p-2.5 text-xs">
-          <div className="font-medium">{t('workflows.config.webhookUrl')}</div>
-          {webhook ? (
-            <button type="button" className="flex w-full items-center gap-1.5 text-left font-mono text-[11px] break-all hover:text-primary" onClick={() => void copyText(webhook).then(() => toast.success(t('workflows.config.copied')))}>
-              <span className="min-w-0 flex-1">POST {webhook}</span>
-              <Copy className="size-3.5 shrink-0" />
-            </button>
-          ) : (
-            <p className="text-muted-foreground">{t('workflows.config.webhookAfterSave')}</p>
-          )}
-          <p className="text-muted-foreground">{t('workflows.config.webhookHint', { ref: '{{ trigger.body }}' })}</p>
-        </div>
-      )}
-      {node.type === 'trigger.manual' && <p className="text-xs text-muted-foreground">{t('workflows.config.manualHint', { ref: '{{ trigger }}' })}</p>}
-
-      {fields.map((f) => (
-        <Field key={f.key} field={f} node={node} onParam={onParam} />
-      ))}
-
-      {!trigger && (
-        <div className="space-y-1.5">
-          <Label className="text-xs" htmlFor={`wf-${node.id}-onerror`}>
-            {t('workflows.config.onError')}
-          </Label>
-          <Select value={node.onError ?? 'stop'} onValueChange={(v) => onChange({ onError: v as OnError })}>
-            <SelectTrigger id={`wf-${node.id}-onerror`} size="sm" className="w-full text-xs">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {(['stop', 'continue', 'branch'] as const).map((o) => (
-                <SelectItem key={o} value={o} className="text-xs">
-                  {t(`workflows.onError.${o}`)}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-      )}
-
-      {!trigger && <Variables nodeId={node.id} upstream={upstream} upstreamReports={upstreamReports} />}
-
-      {report?.logs && report.logs.length > 0 && (
-        <div className="space-y-1.5">
-          <div className="text-xs font-medium">{t('workflows.config.stepLogs')}</div>
-          <div className="max-h-48 overflow-auto rounded-lg bg-muted/60 p-2 font-mono text-[11px] leading-5 dark:bg-black/30">
-            {report.logs.map((l) => (
-              <div key={l.seq} className={cn('break-all', TONE_CLASS[lineTone(l.line)])}>
-                {l.line}
-              </div>
-            ))}
+      <div className="grid min-h-0 flex-1 gap-3 lg:grid-cols-3">
+        {/* INPUT — variables from upstream */}
+        <section className="flex min-h-0 flex-col gap-2 overflow-hidden rounded-xl border bg-muted/20 p-3">
+          <div className="flex shrink-0 items-center gap-1.5 text-xs font-semibold tracking-wide uppercase">
+            <Braces className="size-3.5 text-muted-foreground" /> {t('workflows.config.colInput')}
           </div>
-        </div>
-      )}
+          <div className="min-h-0 flex-1 overflow-y-auto">
+            {trigger ? (
+              <p className="text-[11px] text-muted-foreground">{t('workflows.config.manualHint', { ref: '{{ trigger }}' })}</p>
+            ) : (
+              <Variables nodeId={node.id} upstream={upstream} upstreamReports={upstreamReports} />
+            )}
+          </div>
+        </section>
 
-      {report && (
-        <div className="space-y-1.5">
-          <div className="text-xs font-medium">{t('workflows.config.lastOutput')}</div>
-          <p className="text-[11px] text-muted-foreground">{t('workflows.config.lastOutputHint')}</p>
-          {report.error && <div className="rounded-lg bg-destructive/10 p-2 text-xs break-words text-destructive">{report.error}</div>}
-          {runId && isScreenshot(report.output) && <Screenshot runId={runId} file={report.output.file} />}
-          {report.output !== undefined && (
-            <>
-              <PathList
-                paths={valuePaths(report.output, isTrigger(node.type) ? 'trigger' : `nodes.${node.id}`)}
-                onPick={(ref) => void copy(ref)}
-              />
-              <pre className="max-h-40 overflow-auto rounded-lg bg-muted/60 p-2 font-mono text-[11px] leading-relaxed break-all whitespace-pre-wrap">
-                {JSON.stringify(report.output, null, 2)}
-              </pre>
-            </>
-          )}
-        </div>
-      )}
+        {/* Parameters */}
+        <section className="flex min-h-0 flex-col gap-2 overflow-hidden rounded-xl border p-3">
+          <div className="shrink-0 text-xs font-semibold tracking-wide uppercase">{t('workflows.config.colParams')}</div>
+          <div className="min-h-0 flex-1 space-y-3 overflow-y-auto pr-1">
+            <div className="space-y-1.5">
+              <Label htmlFor={`wf-${node.id}-name`} className="text-xs">
+                {t('workflows.config.name')}
+              </Label>
+              <Input id={`wf-${node.id}-name`} className="h-8 text-xs" value={node.name} placeholder={label} onChange={(e) => onChange({ name: e.target.value })} maxLength={100} />
+            </div>
+
+            {node.type === 'trigger.webhook' && (
+              <div className="space-y-1.5 rounded-xl bg-muted/50 p-2.5 text-xs">
+                <div className="font-medium">{t('workflows.config.webhookUrl')}</div>
+                {webhook ? (
+                  <button type="button" className="flex w-full items-center gap-1.5 text-left font-mono text-[11px] break-all hover:text-primary" onClick={() => void copyText(webhook).then(() => toast.success(t('workflows.config.copied')))}>
+                    <span className="min-w-0 flex-1">POST {webhook}</span>
+                    <Copy className="size-3.5 shrink-0" />
+                  </button>
+                ) : (
+                  <p className="text-muted-foreground">{t('workflows.config.webhookAfterSave')}</p>
+                )}
+                <p className="text-muted-foreground">{t('workflows.config.webhookHint', { ref: '{{ trigger.body }}' })}</p>
+              </div>
+            )}
+
+            {fields.map((f) => (
+              <Field key={f.key} field={f} node={node} onParam={onParam} />
+            ))}
+
+            {!trigger && (
+              <div className="space-y-1.5">
+                <Label className="text-xs" htmlFor={`wf-${node.id}-onerror`}>
+                  {t('workflows.config.onError')}
+                </Label>
+                <Select value={node.onError ?? 'stop'} onValueChange={(v) => onChange({ onError: v as OnError })}>
+                  <SelectTrigger id={`wf-${node.id}-onerror`} size="sm" className="w-full text-xs">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {(['stop', 'continue', 'branch'] as const).map((o) => (
+                      <SelectItem key={o} value={o} className="text-xs">
+                        {t(`workflows.onError.${o}`)}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
+          </div>
+        </section>
+
+        {/* OUTPUT */}
+        <section className="flex min-h-0 flex-col gap-2 overflow-hidden rounded-xl border bg-muted/20 p-3">
+          <div className="shrink-0 text-xs font-semibold tracking-wide uppercase">{t('workflows.config.colOutput')}</div>
+          <div className="min-h-0 flex-1 space-y-3 overflow-y-auto">
+            <p className="text-[11px] text-muted-foreground">{t('workflows.config.lastOutputHint')}</p>
+            {!report && <p className="text-[11px] text-muted-foreground">{t('workflows.config.outputEmpty')}</p>}
+            {report?.error && <div className="rounded-lg bg-destructive/10 p-2 text-xs break-words text-destructive">{report.error}</div>}
+            {runId && isScreenshot(report?.output) && <Screenshot runId={runId} file={report.output.file} />}
+            {report?.output !== undefined && (
+              <>
+                <PathList paths={valuePaths(report.output, outRoot)} onPick={(ref) => void copy(ref)} className="max-h-56" />
+                <pre className="max-h-48 overflow-auto rounded-lg bg-muted/60 p-2 font-mono text-[11px] leading-relaxed break-all whitespace-pre-wrap">
+                  {JSON.stringify(report.output, null, 2)}
+                </pre>
+              </>
+            )}
+            {report?.logs && report.logs.length > 0 && (
+              <div className="space-y-1.5">
+                <div className="text-xs font-medium">{t('workflows.config.stepLogs')}</div>
+                <div className="max-h-40 overflow-auto rounded-lg bg-muted/60 p-2 font-mono text-[11px] leading-5 dark:bg-black/30">
+                  {report.logs.map((l) => (
+                    <div key={l.seq} className={cn('break-all', TONE_CLASS[lineTone(l.line)])}>
+                      {l.line}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        </section>
+      </div>
     </div>
   )
 }
