@@ -49,3 +49,18 @@ def test_resolve_tree_walks_params():
     assert out["plain"] == "keep"
     assert out["query"][0]["value"] == "a"
     assert out["query"][1]["value"] == 5
+
+
+def test_resolve_tree_ignores_mail_create_mode():
+    """mail.create uses mode=random|custom|prefix — must not be treated as a ValueSource."""
+    params = {
+        "mode": "random",
+        "domain": "sharklasers.com",
+        "local_part": "",
+        "prefix": {"mode": "random", "kind": "username", "style": "gibberish", "join": "adjacent"},
+    }
+    out = resolve_tree(params)
+    assert isinstance(out, dict)
+    assert out["mode"] == "random"
+    assert out["domain"] == "sharklasers.com"
+    assert isinstance(out["prefix"], str) and out["prefix"]

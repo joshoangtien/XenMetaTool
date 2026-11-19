@@ -168,30 +168,39 @@ def _ascii_slug(s: str) -> str:
     return re.sub(r"[^a-z0-9]", "", s.lower().translate(table))
 
 
+def is_value_source(spec: Any) -> bool:
+    """True only for ValueSource objects — not node params that happen to have a `mode` key
+    (e.g. mail.create mode=random|custom|prefix, flow.stop mode=error|success)."""
+    if not isinstance(spec, dict):
+        return False
+    mode = spec.get("mode")
+    if mode == "random":
+        return "kind" in spec  # random ValueSource always names a generator kind
+    if mode == "custom":
+        return "value" in spec and "kind" not in spec
+    return False
+
+
 def resolve(spec: dict[str, Any] | str | Any) -> Any:
     """Resolve a ValueSource to a concrete value.
 
     - plain string / number / … → returned as-is (legacy custom)
     - `{mode: custom, value}` → value
-    - `{mode: random, …}` or a random field dict (kind + optional style/join/…) → generated
+    - `{mode: random, kind, …}` → generated
     """
     if not isinstance(spec, dict):
         return spec
-    mode = spec.get("mode")
-    if mode == "custom":
-        return spec.get("value", "")
-    if mode not in (None, "random"):
-        return spec  # unknown structured object — leave alone
-    # mode random, or legacy data.random row {key, kind, option} without mode
-    if mode is None and "kind" not in spec:
+    if not is_value_source(spec):
         return spec
+    if spec.get("mode") == "custom":
+        return spec.get("value", "")
     return _random(spec)
 
 
 def resolve_tree(value: Any) -> Any:
-    """Replace every `{mode: random|custom}` object inside nested dict/list structures."""
+    """Replace every ValueSource object inside nested dict/list structures."""
     if isinstance(value, dict):
-        if value.get("mode") in ("random", "custom"):
+        if is_value_source(value):
             return resolve(value)
         return {k: resolve_tree(v) for k, v in value.items()}
     if isinstance(value, list):
