@@ -9,7 +9,7 @@ import pytest
 from app.db import session_scope, utcnow
 from app.modules.workflows import service
 from app.modules.workflows.models import Workflow
-from app.modules.workflows.nodes import NodeError, check_host, compare
+from app.modules.workflows.nodes import NodeError, _http_error_detail, check_host, compare
 from app.modules.workflows.template import render
 from tests.conftest import wait_for
 
@@ -59,6 +59,15 @@ def test_compare_operators():
 def test_private_addresses_are_refused_when_not_allowed():
     with pytest.raises(NodeError, match="private"):
         asyncio.run(check_host(httpx.URL("http://127.0.0.1:8080/")))
+
+
+def test_http_error_detail_prefers_common_fields():
+    assert "already" in _http_error_detail({"detail": "Email already registered"})
+    assert _http_error_detail({"message": "conflict"}) == "conflict"
+    assert _http_error_detail({"error": {"code": 409}}) == '{"code": 409}'
+    assert "plain" in _http_error_detail("plain text")
+    assert _http_error_detail(None) == ""
+    assert _http_error_detail({}) == "{}"
 
 
 # ---- API ----

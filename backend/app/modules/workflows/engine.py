@@ -238,16 +238,17 @@ class Execution:
             message = str(e) if isinstance(e, NodeError | WorkflowFailed) else f"{type(e).__name__}: {e}"
             message = message[:1000] or type(e).__name__
             ms = int((time.monotonic() - started) * 1000)
+            failed_out = preview(e.output) if isinstance(e, NodeError) and e.output is not None else None
             on_error = node.get("onError") or "stop"
             if on_error == "stop" or isinstance(e, WorkflowFailed):
                 self.log(f"ERROR: ✗ {label} ({ms}ms): {message}", node_id)
-                self._record(node_id, status="failed", error=message, ms=ms)
+                self._record(node_id, status="failed", error=message, ms=ms, **({"output": failed_out} if failed_out is not None else {}))
                 if isinstance(e, NodeError | WorkflowFailed):
                     raise WorkflowFailed(f"{label}: {message}") from e
                 raise
             self.log(f"✗ {label} ({ms}ms), continuing: {message}", node_id)
-            self._record(node_id, status="failed", error=message, ms=ms)
-            output = {"error": message}
+            output = failed_out if failed_out is not None else {"error": message}
+            self._record(node_id, status="failed", error=message, ms=ms, output=preview(output))
             branch = "error" if on_error == "branch" else "main"
             scope["nodes"][node_id] = output
         else:

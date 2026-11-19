@@ -37,9 +37,10 @@ class NodeError(Exception):
 
     category = "platform"
 
-    def __init__(self, message: str, transient: bool = False) -> None:
+    def __init__(self, message: str, transient: bool = False, output: Any = None) -> None:
         super().__init__(message)
         self.transient = transient
+        self.output = output  # e.g. HTTP status/body so the Output panel still has details
 
 
 class StopRun(Exception):  # noqa: N818 — a signal, not an error
@@ -459,8 +460,29 @@ async def _http(ctx: NodeContext, p: HttpParams) -> NodeResult:
             body = text
     output = {"status": r.status_code, "ok": r.is_success, "headers": dict(r.headers), "body": body}
     if p.fail_on_status and r.status_code >= 400:
-        raise NodeError(f"HTTP {r.status_code}", transient=r.status_code in (429, 502, 503, 504))
+        detail = _http_error_detail(body)
+        msg = f"HTTP {r.status_code}" + (f": {detail}" if detail else "")
+        ctx.log(msg)
+        raise NodeError(msg, transient=r.status_code in (429, 502, 503, 504), output=output)
     return NodeResult(output)
+
+
+def _http_error_detail(body: Any, limit: int = 400) -> str:
+    """Pull a short human-readable reason out of a JSON/text error body."""
+    if body is None or body == "":
+        return ""
+    if isinstance(body, dict):
+        for key in ("detail", "message", "error", "msg", "title", "code"):
+            val = body.get(key)
+            if val is None or val == "":
+                continue
+            if isinstance(val, (dict, list)):
+                text = json.dumps(val, ensure_ascii=False)
+            else:
+                text = str(val)
+            return text[:limit]
+        return json.dumps(body, ensure_ascii=False)[:limit]
+    return str(body)[:limit]
 
 
 # ---- app integrations ----
