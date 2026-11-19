@@ -11,8 +11,6 @@ import json
 import re
 import secrets
 import socket
-import string
-import uuid
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from datetime import timedelta
@@ -27,6 +25,8 @@ from app.db import session_scope, utcnow
 from app.modules.system.models import Setting
 from app.modules.workflows.template import to_text
 from app.services.events import get_bus, notify
+from app.services.value_source import KINDS as RANDOM_KINDS
+from app.services.value_source import ValueSourceError, resolve
 
 MAX_BODY = 2 * 1024 * 1024
 TRIGGERS = ("trigger.manual", "trigger.schedule", "trigger.webhook")
@@ -123,27 +123,24 @@ async def _set(ctx: NodeContext, p: SetParams) -> NodeResult:
 
 # ---- random data: a fresh value on every pass (sign-ups, test data) ----
 
-RANDOM_KINDS = (
-    "text",
-    "number",
-    "email",
-    "username",
-    "name",
-    "phone",
-    "password",
-    "uuid",
-    "date",
-    "pick",
-)
-FIRST = ("An", "Bình", "Chi", "Dũng", "Giang", "Hà", "Khánh", "Linh", "Minh", "Nam", "Phương", "Quân", "Thảo", "Vy")
-LAST = ("Nguyễn", "Trần", "Lê", "Phạm", "Hoàng", "Phan", "Vũ", "Đặng", "Bùi", "Đỗ", "Hồ", "Ngô", "Dương", "Lý")
+
+class CharsetParams(BaseModel):
+    lower: bool = True
+    upper: bool = False
+    digits: bool = True
+    special: bool = False
+    icons: bool = False
 
 
 class RandomField(BaseModel):
     key: str = Field(min_length=1, max_length=100)
     kind: Literal[RANDOM_KINDS] = "text"  # type: ignore[valid-type]
-    # text/username/password: length · number: "min-max" · email: domain · pick: choices, one per line or comma
+    # text/username/password: length · number: "min-max" · email: domain · pick: choices
     option: str = Field(default="", max_length=2000)
+    style: Literal["meaningful", "gibberish"] = "gibberish"
+    join: Literal["adjacent", "spaced"] = "adjacent"
+    length: int | None = Field(default=None, ge=1, le=256)
+    charset: CharsetParams | None = None
 
     @field_validator("option", mode="before")
     @classmethod
@@ -155,54 +152,32 @@ class RandomParams(BaseModel):
     fields: list[RandomField] = Field(default_factory=list, max_length=50)
 
 
-def random_value(kind: str, option: str) -> Any:
-    rng = secrets.SystemRandom()
-    alnum = string.ascii_lowercase + string.digits
-
-    def length(default: int) -> int:
-        try:
-            return max(1, min(256, int(option)))
-        except ValueError:
-            return default
-
-    if kind == "text":
-        return "".join(rng.choice(alnum) for _ in range(length(8)))
-    if kind == "username":
-        return rng.choice(string.ascii_lowercase) + "".join(rng.choice(alnum) for _ in range(length(10) - 1))
-    if kind == "password":
-        n = max(8, length(14))
-        pools = (string.ascii_lowercase, string.ascii_uppercase, string.digits, "!@#$%^&*")
-        chars = [rng.choice(p) for p in pools] + [rng.choice("".join(pools)) for _ in range(n - len(pools))]
-        rng.shuffle(chars)
-        return "".join(chars)
-    if kind == "number":
-        lo, _, hi = option.partition("-")
-        try:
-            a, b = int(lo or 0), int(hi or 1000)
-        except ValueError:
-            raise NodeError(f"Number range {option!r}: use min-max, e.g. 1-100") from None
-        return rng.randint(min(a, b), max(a, b))
-    if kind == "email":
-        domain = option.strip().lstrip("@") or "example.com"
-        return f"{random_value('username', '10')}@{domain}"
-    if kind == "name":
-        return f"{rng.choice(LAST)} {rng.choice(FIRST)}"
-    if kind == "phone":
-        return "0" + rng.choice("35789") + "".join(rng.choice(string.digits) for _ in range(8))
-    if kind == "uuid":
-        return str(uuid.uuid4())
-    if kind == "date":
-        return (utcnow() - timedelta(days=rng.randint(18 * 365, 50 * 365))).date().isoformat()
-    if kind == "pick":
-        choices = [c.strip() for c in re.split(r"[\n,]", option) if c.strip()]
-        if not choices:
-            raise NodeError("Pick needs choices, one per line or separated by commas")
-        return rng.choice(choices)
-    raise NodeError(f"Unknown random kind {kind}")
+def random_value(kind: str, option: str = "", **extra: Any) -> Any:
+    """Backward-compatible wrapper around the global value_source generator."""
+    try:
+        return resolve({"mode": "random", "kind": kind, "option": option, **extra})
+    except ValueSourceError as e:
+        raise NodeError(str(e)) from e
 
 
 async def _random(ctx: NodeContext, p: RandomParams) -> NodeResult:
-    return NodeResult({f.key: random_value(f.kind, f.option) for f in p.fields})
+    out: dict[str, Any] = {}
+    for f in p.fields:
+        try:
+            out[f.key] = resolve(
+                {
+                    "mode": "random",
+                    "kind": f.kind,
+                    "option": f.option,
+                    "style": f.style,
+                    "join": f.join,
+                    "length": f.length,
+                    "charset": f.charset.model_dump() if f.charset else None,
+                }
+            )
+        except ValueSourceError as e:
+            raise NodeError(str(e)) from e
+    return NodeResult(out)
 
 
 # ---- saved data: rows kept with the workflow, viewable and exportable as CSV ----

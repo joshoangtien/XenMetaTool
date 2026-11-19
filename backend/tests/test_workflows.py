@@ -672,6 +672,30 @@ def test_random_values_and_csv_formula_guard(client):
     assert len(pw) == 16 and any(c.isupper() for c in pw) and any(c.isdigit() for c in pw)
     assert random_value("pick", "a, b") in ("a", "b")
     assert random_value("text", "") != random_value("text", "")
+    assert " " in random_value("name", "", style="meaningful", join="spaced")
+
+
+def test_data_set_resolves_value_source(client):
+    """KeyValue values with mode=random|custom are resolved before the node runs."""
+    body = {
+        "name": "VS set",
+        "nodes": [
+            node("t", "trigger.manual"),
+            node(
+                "s",
+                "data.set",
+                fields=[
+                    {"key": "q", "value": {"mode": "custom", "value": "hello"}},
+                    {"key": "n", "value": {"mode": "random", "kind": "number", "option": "7-7"}},
+                ],
+            ),
+        ],
+        "edges": [edge("t", "s")],
+    }
+    wf = client.post("/api/workflows", json=body).json()
+    result = finished(client, client.post(f"/api/workflows/{wf['id']}/run").json()["id"])
+    assert result["run"]["status"] == "done", result["logs"]
+    assert result["nodes"]["s"]["output"] == {"q": "hello", "n": 7}
 
     body = {
         "name": "Save",

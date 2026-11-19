@@ -25,6 +25,7 @@ from app.modules.workflows.models import Workflow, WorkflowRun
 from app.modules.workflows.nodes import NODE_TYPES, NodeContext, NodeError, RepeatParams, StopRun
 from app.modules.workflows.template import render
 from app.services.events import get_bus
+from app.services.value_source import resolve_tree
 
 JOB = "workflows.run"
 MAX_STEPS = 5000  # per pass
@@ -182,7 +183,8 @@ class Execution:
             if spec.trigger:
                 output = scope["trigger"]
             else:
-                raw = render(node.get("params") or {}, scope)
+                # random/custom ValueSource objects → concrete values, then {{ placeholders }}
+                raw = render(resolve_tree(node.get("params") or {}), scope)
                 try:
                     params = spec.params.model_validate(raw)
                 except ValidationError as e:

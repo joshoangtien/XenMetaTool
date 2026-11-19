@@ -45,6 +45,8 @@ export type FieldDef =
   | { key: string; kind: 'account' }
   /** domains from GET /mail/domains (same as Hộp thư tạm) */
   | { key: string; kind: 'mailDomain' }
+  /** Custom | Random value source (global) */
+  | { key: string; kind: 'valueSource'; placeholder?: string }
 
 export type Category = 'trigger' | 'flow' | 'data' | 'browser' | 'app'
 
@@ -287,8 +289,8 @@ export const NODE_DEFS: readonly NodeDef[] = [
     fields: [
       { key: 'mode', kind: 'select', options: ['random', 'custom', 'prefix'], translate: true },
       { key: 'domain', kind: 'mailDomain' },
-      { key: 'local_part', kind: 'text', placeholder: 'my.name' },
-      { key: 'prefix', kind: 'text', placeholder: 'xen' },
+      { key: 'local_part', kind: 'valueSource', placeholder: 'my.name' },
+      { key: 'prefix', kind: 'valueSource', placeholder: 'xen' },
     ],
     defaults: { mode: 'random', domain: '', local_part: '', prefix: '' },
   },

@@ -14,9 +14,22 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from '@/shared/components/ui/input'
 import { Label } from '@/shared/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/shared/components/ui/select'
+import { ValueSourceField } from '@/shared/components/value-source-field'
+import { resolveForSubmit, type ValueSource } from '@/shared/lib/value-source'
 import { mailApi, mailKeys } from '../api'
 import { onMailError } from '../hooks'
 import type { Mailbox } from '../types'
+
+const LOCAL_OK = /^[a-z0-9][a-z0-9._-]{0,62}$/i
+
+function toLocalPart(src: ValueSource): string {
+  return resolveForSubmit(src)
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9._-]+/g, '')
+    .replace(/^[._-]+/, '')
+    .slice(0, 63)
+}
 
 /** Guest link + QR. Creating the link is explicit; it can be rotated or turned off. */
 export function ShareDialog({ box, onClose }: { box: Mailbox | null; onClose: () => void }) {
@@ -94,12 +107,16 @@ export function CustomDialog({
   onCreate: (local: string, domain: string) => void
 }) {
   const { t } = useTranslation()
-  const [local, setLocal] = useState('')
+  const [local, setLocal] = useState<ValueSource>('')
   const [d, setD] = useState(domain)
-  const valid = /^[a-z0-9][a-z0-9._-]{0,62}$/i.test(local.trim())
+  const randomMode = typeof local === 'object' && local !== null && local.mode === 'random'
+  const resolved = randomMode ? '' : toLocalPart(local)
+  const valid = randomMode || LOCAL_OK.test(resolved)
   const submit = (e: FormEvent) => {
     e.preventDefault()
-    if (valid) onCreate(local.trim().toLowerCase(), d)
+    const part = toLocalPart(local)
+    if (!LOCAL_OK.test(part)) return
+    onCreate(part, d)
   }
   return (
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
@@ -111,8 +128,9 @@ export function CustomDialog({
           </DialogHeader>
           <div className="grid gap-2">
             <Label htmlFor="mail-local">{t('mail.localPart')}</Label>
+            <ValueSourceField id="mail-local" value={local} onChange={setLocal} placeholder="my.name" />
             <div className="flex items-center gap-2">
-              <Input id="mail-local" value={local} maxLength={63} onChange={(e) => setLocal(e.target.value)} className="rounded-xl font-mono" aria-invalid={!!local && !valid} />
+              <Input readOnly value={resolved || '…'} className="rounded-xl font-mono text-xs" aria-invalid={!!resolved && !valid} />
               <span className="text-muted-foreground">@</span>
               <Select value={d} onValueChange={setD}>
                 <SelectTrigger className="w-48 rounded-xl font-mono text-xs" aria-label={t('mail.domain')}>
