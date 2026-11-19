@@ -93,8 +93,9 @@ class Execution:
             if cur in seen:
                 continue
             seen.add(cur)
-            for targets in (self.edges.get((cur, h), []) for h in ("main", "true", "false", "item", "done", "error", "success", "failure")):
-                for n in targets:
+            handles = ("main", "true", "false", "item", "done", "error", "success", "failure")
+            for h in handles:
+                for n in self.edges.get((cur, h), []):
                     if n == target:
                         return True
                     stack.append(n)

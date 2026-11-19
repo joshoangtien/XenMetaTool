@@ -19,7 +19,7 @@ def test_until_node_stops_before_later_steps(client):
     assert result["run"]["status"] == "done", result["logs"]
     assert result["nodes"]["a"]["status"] == "done"
     assert "b" not in result["nodes"] or result["nodes"]["b"].get("status") != "done"
-    assert any("stopped at" in (l.get("line") or "") for l in result["logs"])
+    assert any("stopped at" in (line.get("line") or "") for line in result["logs"])
 
 
 def test_until_disconnected_node_runs_alone(client):
@@ -38,4 +38,4 @@ def test_until_disconnected_node_runs_alone(client):
     result = finished(client, run["id"])
     assert result["run"]["status"] == "done", result["logs"]
     assert result["nodes"]["solo"]["output"] == {"z": "solo"}
-    assert any("alone" in (l.get("line") or "").lower() for l in result["logs"])
+    assert any("alone" in (line.get("line") or "").lower() for line in result["logs"])
