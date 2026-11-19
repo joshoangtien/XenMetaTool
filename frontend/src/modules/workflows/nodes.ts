@@ -43,6 +43,8 @@ export type FieldDef =
   | { key: string; kind: 'platform' }
   | { key: string; kind: 'action' }
   | { key: string; kind: 'account' }
+  /** domains from GET /mail/domains (same as Hộp thư tạm) */
+  | { key: string; kind: 'mailDomain' }
 
 export type Category = 'trigger' | 'flow' | 'data' | 'browser' | 'app'
 
@@ -284,7 +286,7 @@ export const NODE_DEFS: readonly NodeDef[] = [
     permission: 'mail.use',
     fields: [
       { key: 'mode', kind: 'select', options: ['random', 'custom', 'prefix'], translate: true },
-      { key: 'domain', kind: 'text', placeholder: 'sharklasers.com' },
+      { key: 'domain', kind: 'mailDomain' },
       { key: 'local_part', kind: 'text', placeholder: 'my.name' },
       { key: 'prefix', kind: 'text', placeholder: 'xen' },
     ],

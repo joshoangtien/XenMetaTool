@@ -9,7 +9,7 @@ import { Label } from '@/shared/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/shared/components/ui/select'
 import { Switch } from '@/shared/components/ui/switch'
 import { cn } from '@/shared/lib/utils'
-import { useAccountsList, usePlatforms } from '../hooks'
+import { useAccountsList, useMailDomains, usePlatforms } from '../hooks'
 import { workflowsApi } from '../api'
 import { lineTone, TONE_CLASS } from '../lib'
 import { isTrigger, nodeDef, type FieldDef } from '../nodes'
@@ -110,8 +110,17 @@ function Field({ field, node, onParam }: { field: FieldDef; node: WfNode; onPara
   const { t, i18n } = useTranslation()
   const platforms = usePlatforms()
   const accounts = useAccountsList(field.kind === 'account')
+  const domains = useMailDomains(field.kind === 'mailDomain')
   const value = node.params[field.key]
   const id = `wf-${node.id}-${field.key}`
+
+  // default to the first Guerrilla domain (same list as Hộp thư tạm) when the node is still empty
+  useEffect(() => {
+    if (field.kind !== 'mailDomain' || asText(value) || !domains.data?.length) return
+    onParam(field.key, domains.data[0])
+    // seed once when domains arrive; onParam identity changes every render
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- intentionally omit onParam
+  }, [field.kind, field.key, value, domains.data])
 
   let control
   switch (field.kind) {
@@ -233,6 +242,26 @@ function Field({ field, node, onParam }: { field: FieldDef; node: WfNode; onPara
         </Select>
       ) : (
         <Input id={id} className="h-8 font-mono text-xs" value={asText(value)} onChange={(e) => onParam(field.key, e.target.value)} />
+      )
+      break
+    }
+    case 'mailDomain': {
+      const list = domains.data ?? []
+      control = list.length ? (
+        <Select value={asText(value) || list[0]} onValueChange={(v) => onParam(field.key, v)}>
+          <SelectTrigger id={id} size="sm" className="w-full font-mono text-xs">
+            <SelectValue placeholder={t('workflows.config.choose')} />
+          </SelectTrigger>
+          <SelectContent>
+            {list.map((d) => (
+              <SelectItem key={d} value={d} className="font-mono text-xs">
+                {d}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      ) : (
+        <Input id={id} className="h-8 font-mono text-xs" value={asText(value)} onChange={(e) => onParam(field.key, e.target.value)} placeholder="sharklasers.com" />
       )
       break
     }

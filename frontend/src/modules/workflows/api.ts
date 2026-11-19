@@ -42,6 +42,8 @@ export const workflowsApi = {
   accounts: () => api<{ id: string; email: string; platform: string }[]>('/accounts'),
   /** for the Account action node; fails quietly when the accounts module is off */
   platforms: () => api<PlatformOption[]>('/accounts/platforms'),
+  /** same list as Hộp thư tạm (Guerrilla domains); fails quietly without mail.use */
+  mailDomains: () => api<string[]>('/mail/domains'),
 }
 
 export const workflowKeys = {
@@ -52,5 +54,6 @@ export const workflowKeys = {
   run: (runId: string) => [...workflowKeys.all, 'run', runId] as const,
   platforms: () => [...workflowKeys.all, 'platforms'] as const,
   accounts: () => [...workflowKeys.all, 'accounts'] as const,
+  mailDomains: () => [...workflowKeys.all, 'mailDomains'] as const,
   records: (id: string) => [...workflowKeys.all, 'records', id] as const,
 }

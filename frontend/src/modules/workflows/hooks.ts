@@ -65,6 +65,16 @@ export function usePlatforms() {
   return useQuery({ queryKey: workflowKeys.platforms(), queryFn: workflowsApi.platforms, staleTime: 60_000, retry: false })
 }
 
+export function useMailDomains(enabled = true) {
+  return useQuery({
+    queryKey: workflowKeys.mailDomains(),
+    queryFn: workflowsApi.mailDomains,
+    enabled,
+    staleTime: Infinity,
+    retry: false,
+  })
+}
+
 function useMutate<A, R>(fn: (a: A) => Promise<R>, success?: (r: R, a: A) => string | void) {
   const { t } = useTranslation()
   const qc = useQueryClient()
